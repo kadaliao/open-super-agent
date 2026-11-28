@@ -78,14 +78,24 @@ def test_group_handoff_when_task_finishes_first(srv, fake, ws):
 
 def test_dm_reply_comes_back(srv, fake, ws):
     nova, post = srv.make_bot("Nova2"), srv.make_bot("Postman")
-    fake.script("router:Nova2", Call("message_bot", {"to": "Postman", "text": "看看有没有 Anthropic 的邮件"}),
-                "已经让 Postman 去看了", "Postman 说没有新邮件")
-    fake.script("router:Postman", "没有 Anthropic 的新邮件")
+    text = "看看有没有 Anthropic 的邮件"
+    for count in (1, 2):
+        fake.script("router:Nova2", Call("message_bot", {"to": "Postman", "text": text}),
+                    "已经让 Postman 去看了", "Postman 说没有新邮件")
+        fake.script("router:Postman", "没有 Anthropic 的新邮件")
+        ws.say(nova["chat_id"], f"让 Postman {text}")
+        until(lambda: len([e for e in ws.of("message") if e["chat_id"] == nova["chat_id"]
+                           and e["message"]["content"] == "Postman 说没有新邮件"]) == count, what="Nova 转告回信")
 
-    ws.say(nova["chat_id"], "让 Postman 看看有没有 Anthropic 的邮件")
-    until(lambda: srv.find(nova["chat_id"], role="assistant", text="Postman 说没有新邮件"), what="Nova 转告回信")
-
-    assert srv.find(post["chat_id"], kind="dm", text="看看有没有 Anthropic 的邮件")
+    # 两次交代的内容一样，历史记录和实时推来的卡片都要指向各自的原消息。
+    sent = srv.find(nova["chat_id"], kind="dm", text=text)
+    received = srv.find(post["chat_id"], kind="dm", text=text)
+    live = [e["message"] for e in ws.of("message")
+            if e["chat_id"] == post["chat_id"] and e["message"].get("meta", {}).get("kind") == "dm"]
+    assert len(sent) == 2
+    expected = [(nova["chat_id"], m["id"]) for m in sent]
+    for cards in (received, live):
+        assert [(m["meta"]["chat"], m["meta"]["source_message_id"]) for m in cards] == expected
     assert srv.find(nova["chat_id"], kind="dm_reply", text="没有 Anthropic 的新邮件")
     assert srv.find(post["chat_id"], kind="dm_reply")[0]["meta"].get("sent")
 

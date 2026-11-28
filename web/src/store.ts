@@ -4,6 +4,8 @@ import type { App, Approval, Attachment, Bot, CatalogItem, Chat, ComputerState, 
 import { ask, notice } from './components/Dialog'
 import { desktop, phone } from './desktop'
 
+type MessageTarget = { chat: number; messageId?: number; ready?: boolean }
+
 type State = {
   ready: boolean
   connected: boolean
@@ -16,6 +18,7 @@ type State = {
   thread: OpenThread | null          // 右边打开着的讨论串（在当前对话里）
   threads: Record<number, ThreadInfo> // 知道的讨论串（id → 摘要）：unread 大于 0 的是有新回复、要提醒你去看的
   visible: boolean                   // 页面正被看着（没切到后台、窗口没藏起来）：这时打开着的讨论串才算看过
+  messageTarget: MessageTarget | null  // 这次跳转要找的原消息，切换对话或讨论串就取消
   messages: Record<number, Message[]>
   hasMore: Record<number, boolean>
   streams: Record<number, Stream | undefined>
@@ -47,7 +50,7 @@ type State = {
 
 let state: State = {
   ready: false, connected: false, bots: [], chats: [], settings: null, shapes: [], colors: [],
-  active: null, thread: null, threads: {}, visible: document.visibilityState === 'visible', messages: {}, hasMore: {}, streams: {}, tasks: {}, taskSteps: {}, openTask: null, taskFocus: null, approvals: {}, unread: {}, errors: {}, computers: {}, macs: null, apps: [], catalog: [], categories: [], oauthCallback: '', skills: {},
+  active: null, thread: null, threads: {}, messageTarget: null, visible: document.visibilityState === 'visible', messages: {}, hasMore: {}, streams: {}, tasks: {}, taskSteps: {}, openTask: null, taskFocus: null, approvals: {}, unread: {}, errors: {}, computers: {}, macs: null, apps: [], catalog: [], categories: [], oauthCallback: '', skills: {},
   view: 'chat', needOpen: null, backTo: null, libraryPage: null, teach: null, teachDraft: null, auth: false, onboarding: false, newBuild: false, appUpdate: null,
 }
 const subs = new Set<() => void>()
@@ -229,10 +232,11 @@ export async function pinChat(chatId: number, pinned: boolean) {
   catch (e: any) { notice(e.message); refreshLists() }
 }
 
-export async function openChat(chatId: number) {
+export async function openChat(chatId: number, target: MessageTarget | null = null) {
   localStorage.setItem('osa.active', String(chatId))
-  set(s => ({ active: chatId, view: 'chat', thread: s.active === chatId ? s.thread : null }))
-  await loadChat(chatId)
+  set(s => ({ active: chatId, view: 'chat', messageTarget: target,
+    thread: s.active === chatId ? s.thread : null }))
+  await loadChat(chatId, target)
   if (state.active === chatId) seeActive()
 }
 
@@ -248,9 +252,9 @@ function seeActive() {
 
 // ---------- 讨论串 ----------
 // 在右边打开某条消息下的讨论串。还没人回复过时先不建，第一次回复时再建（sendInThread）
-export async function openThread(chatId: number, rootId: number) {
+export async function openThread(chatId: number, rootId: number, target: MessageTarget | null = null) {
   const root = state.messages[chatId]?.find(m => m.id === rootId) || null
-  set({ thread: { chat: chatId, rootId, root, id: root?.thread?.id ?? null } })
+  set({ messageTarget: target, thread: { chat: chatId, rootId, root, id: root?.thread?.id ?? null } })
   let r: { root: Message; id: number | null }
   try { r = await api(`/api/chats/${chatId}/threads/${rootId}`) } catch (e: any) {
     if (same(chatId, rootId)) { closeThread(); notice(e.message) }
@@ -258,10 +262,10 @@ export async function openThread(chatId: number, rootId: number) {
   }
   if (!same(chatId, rootId)) return
   set(s => ({ thread: { ...s.thread!, root: r.root, id: r.id } }))
-  if (r.id) await loadChat(r.id)
+  if (r.id) await loadChat(r.id, target)
 }
 
-export const closeThread = () => set({ thread: null })
+export const closeThread = () => set({ thread: null, messageTarget: null })
 
 // 讨论串里的新回复看过了：先在本页去掉提醒，再告诉服务端（其他页面、手机收到 thread_seen 也去掉）。
 // 只报到本页已经加载的最后一条，没显示出来的不算看过
@@ -287,11 +291,26 @@ export async function sendInThread(text: string, attachments: Attachment[] = [])
 }
 
 // 对话还没加载过就拉最近 60 条（不切换主区显示什么）
-async function loadChat(chatId: number) {
+async function loadChat(chatId: number, target: MessageTarget | null = null) {
   if (!state.messages[chatId]) {
     const list: Message[] = await api(`/api/chats/${chatId}/messages?limit=60`)
-    set(s => ({ messages: { ...s.messages, [chatId]: list }, hasMore: { ...s.hasMore, [chatId]: list.length === 60 } }))
+    if (!state.messages[chatId]) {   // 另一个请求可能已经取回并翻过页
+      set(s => ({ messages: { ...s.messages, [chatId]: list }, hasMore: { ...s.hasMore, [chatId]: list.length === 60 } }))
+    }
   }
+  if (target?.chat !== chatId || !target.messageId) return
+  const id = target.messageId
+  // 编号按写入顺序递增；翻过目标编号就可以停，即使原消息已经删了
+  while (state.messageTarget === target && state.hasMore[chatId] && state.messages[chatId]?.[0]?.id > id) {
+    await loadOlder(chatId, target)
+  }
+  if (state.messageTarget === target) {
+    set({ messageTarget: state.messages[chatId]?.some(m => m.id === id) ? { ...target, ready: true } : null })
+  }
+}
+
+export function clearMessageTarget(target: MessageTarget) {
+  if (state.messageTarget === target) set({ messageTarget: null })
 }
 
 // ---------- 任务过程 ----------
@@ -376,15 +395,15 @@ function liveTask(tk?: TaskInfo) {
 }
 
 export function openLibrary(pageId: number | string | null = null) {
-  set({ view: 'library', libraryPage: pageId })
+  set({ view: 'library', libraryPage: pageId, messageTarget: null })
 }
 
 export function openObserve() {
-  set({ view: 'observe' })
+  set({ view: 'observe', messageTarget: null })
 }
 
 export function openBoard() {
-  set({ view: 'board' })
+  set({ view: 'board', messageTarget: null })
 }
 
 // 打开一张卡的卡片页（不换页面，盖在上面）；null 是关掉
@@ -398,15 +417,19 @@ export function setBackTo(b: State['backTo']) {
 }
 
 export function openApps() {
-  set({ view: 'apps' })
+  set({ view: 'apps', messageTarget: null })
   refreshApps()
 }
 
-export async function loadOlder(chatId: number) {
+export async function loadOlder(chatId: number, target?: MessageTarget) {
   const cur = state.messages[chatId] || []
   if (!cur.length || !state.hasMore[chatId]) return
   const list: Message[] = await api(`/api/chats/${chatId}/messages?before=${cur[0].id}&limit=60`)
-  set(s => ({ messages: { ...s.messages, [chatId]: [...list, ...(s.messages[chatId] || [])] },
+  // 切走后再切回来，也不要把上一次定位取的页插进正在看的列表
+  if (target && state.messageTarget !== target) return
+  // 手动上翻和定位私信可能同时取同一页，只接在当时的第一页前面一次
+  if (state.messages[chatId]?.[0]?.id !== cur[0].id) return
+  set(s => ({ messages: { ...s.messages, [chatId]: [...list, ...s.messages[chatId]] },
               hasMore: { ...s.hasMore, [chatId]: list.length === 60 } }))
 }
 
@@ -453,9 +476,12 @@ async function resync() {
   sawBuild(b.build)   // 服务器重启过（比如升级）：看看界面换没换
   const tasks: Record<number, Task> = {}
   b.tasks.forEach((t: Task) => (tasks[t.id] = t))
-  set({ messages: {}, streams: {}, tasks, teach: b.teach || null, threads: byId(b.threads) })
-  if (state.active) loadChat(state.active).then(seeActive)
-  if (state.thread) openThread(state.thread.chat, state.thread.rootId)
+  // 重连会清掉刚翻到的历史页。还在看原卡片时，用新的定位请求随面板一起重载；尚未查到上级的讨论串则继续原来的跳转。
+  const prev = state.messageTarget
+  const target = prev?.messageId && (prev.chat === state.active || prev.chat === state.thread?.id) ? { ...prev, ready: false } : prev
+  set({ messages: {}, messageTarget: target, streams: {}, tasks, teach: b.teach || null, threads: byId(b.threads) })
+  if (state.active) loadChat(state.active, target).then(seeActive)
+  if (state.thread) openThread(state.thread.chat, state.thread.rootId, target)
   Object.keys(state.taskSteps).forEach(id => loadTask(Number(id)))   // 断线期间漏掉的过程
 }
 
@@ -611,10 +637,21 @@ function notifyDesktop(chatId: number, m: Message | null, text?: string, threadI
 
 // 打开一个对话或讨论串：是对话就打开对话，是讨论串就打开它所在的对话和这个讨论串。
 // 系统通知（桌面 App 发回的 id）和消息里的“去看”都用它，因为指向的可能是讨论串，讨论串不在侧栏的对话列表里
-export async function openChatOrThread(id: number) {
-  if (state.chats.some(c => c.id === id)) return openChat(id)
-  const th = state.threads[id] || await api<ThreadInfo>(`/api/threads/${id}`).catch(() => null)   // 页面重新加载过、早看过了
-  if (th && state.chats.some(c => c.id === th.parent)) { await openChat(th.parent); openThread(th.parent, th.root) }
+export async function openChatOrThread(id: number, messageId?: number) {
+  const target: MessageTarget = { chat: id, messageId }
+  try {
+    if (state.chats.some(c => c.id === id)) {
+      if (messageId && state.thread) closeThread()
+      await openChat(id, target)
+    } else {
+      set({ messageTarget: target })
+      const th = state.threads[id] || await api<ThreadInfo>(`/api/threads/${id}`).catch(() => null)
+      if (state.messageTarget !== target || !th || !state.chats.some(c => c.id === th.parent)) return
+      await Promise.all([openChat(th.parent, target), openThread(th.parent, th.root, target)])
+    }
+  } catch (e: any) {
+    if (state.messageTarget === target) notice(e.message)
+  } finally { clearMessageTarget(target) }
 }
 
 export const botById = (id: number | null | undefined) => state.bots.find(b => b.id === id)

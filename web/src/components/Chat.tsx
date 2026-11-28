@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, approve, chatById, loadOlder, markThreadSeen, openChat, openChatOrThread, openLibrary, openThread, pinChat, showTask, taskLabel, taskWaiting, useStore } from '../store'
+import { api, approve, chatById, clearMessageTarget, loadOlder, markThreadSeen, openChat, openChatOrThread, openLibrary, openThread, pinChat, showTask, taskLabel, taskWaiting, useStore } from '../store'
 import type { Approval, Bot, Chat as ChatT, Message, Task, ThreadInfo } from '../types'
 import { Preview, plain } from '../plain'
 import { isEnter } from '../keys'
@@ -732,12 +732,12 @@ function DmLine({ m, from, to, here }: { m: Message; from?: Bot; to?: Bot; here:
   // 在收信的私聊里，链接回发信的那个对话；在发信的对话里，链接到收信 Bot 的私聊
   const there = m.meta.chat && m.meta.chat !== here ? m.meta.chat : to && to.chat_id !== here ? to.chat_id : null
   return (
-    <div className="handoff dm">
+    <div className="handoff dm" data-message-id={m.id} tabIndex={-1}>
       <span className="dm-icon"><Icon name="mail" size={14} /></span>
       {from && <BotAvatar avatar={from.avatar} size={18} />}<b>{from?.name || t('已删除的 Bot')}</b>
       <span className="muted">{t('私信')}</span>
       {to && <BotAvatar avatar={to.avatar} size={18} />}<b>{to?.name || t('已删除的 Bot')}</b>
-      {there && <button className="link-btn small" onClick={() => openChatOrThread(there)}>{m.meta.chat && m.meta.chat !== here ? t('去发信的对话') : t('去看 {name}', { name: to?.name || '' })}</button>}
+      {there && <button className="link-btn small" onClick={() => openChatOrThread(there, m.meta.source_message_id)}>{m.meta.chat && m.meta.chat !== here ? t('去发信的对话') : t('去看 {name}', { name: to?.name || '' })}</button>}
       <span className={'handoff-text' + (open ? '' : ' clamp3')}>{m.content}</span>
       {!open && <button className="expand" onClick={() => setOpen(true)}>{t('展开')}</button>}
     </div>
@@ -928,6 +928,28 @@ export function PendingApprovals({ here, from }: { here: (a: Approval) => boolea
   </>
 }
 
+// 主对话和讨论串各有滚动面板。消息渲染、输入框自动聚焦之后，再把焦点交给原卡片。
+export function useMessageTarget(chatId: number | null | undefined, scroller: React.RefObject<HTMLDivElement | null>, stick: React.MutableRefObject<boolean>) {
+  const target = useStore(s => s.messageTarget?.chat === chatId ? s.messageTarget : null)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !target?.ready) return
+    const card = el.querySelector<HTMLElement>(`[data-message-id="${target.messageId}"]`)
+    if (!card) return
+    card.focus({ preventScroll: true })
+    const inset = Math.max(0, (el.clientHeight - card.offsetHeight) / 2)
+    el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - inset
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    // 用户继续翻消息或点到别处后，重连也不应再把这张卡拉回来
+    const top = el.scrollTop
+    const leave = () => clearMessageTarget(target)
+    const moved = () => { if (el.scrollTop !== top) leave() }
+    card.addEventListener('blur', leave)
+    el.addEventListener('scroll', moved)
+    return () => { card.removeEventListener('blur', leave); el.removeEventListener('scroll', moved) }
+  }, [target, scroller, stick])
+}
+
 export default function Chat({ onToggleDetails }: { onToggleDetails: () => void }) {
   const active = useStore(s => s.active)
   const chat = useStore(s => chatById(s, s.active))
@@ -961,6 +983,7 @@ export default function Chat({ onToggleDetails }: { onToggleDetails: () => void 
     lastSeen.current = { chat: active, id: last }
   }, [messages, stream?.text, stream?.thinking, floating])
   useEffect(() => { stick.current = true; setBelow(0) }, [active])
+  useMessageTarget(active, scroller, stick)
 
   const onScroll = () => {
     const el = scroller.current!
