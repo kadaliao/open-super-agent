@@ -22,6 +22,19 @@ BROWSER = {"browser_open", "browser_snapshot", "browser_click", "browser_type", 
 WINDOW = BROWSER | {"computer_screenshot", "computer_click", "computer_type", "computer_key", "computer_scroll", "ask_human"}
 
 
+def shell_secs(v) -> int:
+    """computer_shell 的 timeout：单位是秒；超过上限又是 1000 整数倍的（12000、20000）按毫秒换算，3600 这种还是秒（封顶 600）"""
+    try:
+        t = int(v or 0)
+    except (TypeError, ValueError):
+        t = 0
+    if t <= 0:
+        return 120
+    if t > SHELL_MAX_S and t % 1000 == 0:
+        t = -(-t // 1000)
+    return max(1, min(SHELL_MAX_S, t))
+
+
 def page_text(d: dict) -> str:
     """把浏览器返回的页面信息排成给模型看的文字。"""
     if "elements" not in d:   # browser_read
@@ -40,6 +53,8 @@ def _fn(name, desc, props: dict, required: list[str] | None = None):
 
 
 S, I, B = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
+# 模型常按毫秒写（12000），写明单位；真写成毫秒的，执行时也换算回秒
+SHELL_TIMEOUT = {"type": "integer", "description": "最多等多少秒（单位是秒，不是毫秒），默认 120，最多 600。命令可能卡住（比如 ssh、等输入）时写小一点"}
 SCHEMAS = [
     _fn("browser_open", "在电脑的浏览器里打开网址（当前标签页），返回页面上可操作元素的编号列表和正文开头", {"url": S}),
     _fn("browser_snapshot", "查看浏览器当前页面：可操作元素（带编号 [n]）、正文开头、滚动位置。页面变了或不确定时用。", {}),
@@ -63,7 +78,7 @@ SCHEMAS = [
     _fn("computer_scroll", "【备用】在页面中间滚动鼠标滚轮。网页用 browser_scroll",
         {"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}, "amount": I}, ["direction"]),
     _fn("computer_shell", "在电脑的终端执行 bash 命令（工作目录 /data/workspace，文件会保留）。适合下载、处理数据、运行脚本。",
-        {"cmd": S, "timeout": I}, ["cmd"]),
+        {"cmd": S, "timeout": SHELL_TIMEOUT}, ["cmd"]),
     _fn("computer_read_file", "读取电脑里的文本文件", {"path": S}),
     _fn("computer_write_file", "在电脑里写入文本文件（会覆盖）", {"path": S, "content": S}),
     _fn("ask_human", "遇到只有人能完成的步骤（登录、验证码、扫码、支付验证、需要用户本人决定的选择）时调用："
@@ -116,7 +131,7 @@ def schemas(c=None) -> list[dict]:
             if not c.shell_enabled():
                 continue
             s = _fn("computer_shell", f"在用户这台电脑上执行 shell 命令（工作目录是工作文件夹 {c.workspace}）。每条命令都要用户确认。",
-                    {"cmd": S, "timeout": I}, ["cmd"])
+                    {"cmd": S, "timeout": SHELL_TIMEOUT}, ["cmd"])
         elif f["name"] in _HOST_FILES:
             s = {"type": "function", "function": {**f, "description": _HOST_FILES[f["name"]]}}
         out.append(s)
@@ -354,7 +369,7 @@ async def call(task, name: str, args: dict, notify_progress, key: str = "") -> t
             await c.browser("wheel", key=key, direction=args.get("direction") or "down", amount=args.get("amount") or 3)
             text = "已滚动。"
         elif name == "computer_shell":
-            secs = max(1, min(SHELL_MAX_S, int(args.get("timeout") or 120)))
+            secs = shell_secs(args.get("timeout"))
             with watchdog.long_call(secs):   # 命令在跑、没有输出，按它自己的时限算卡没卡住
                 return (await c.shell(args["cmd"], secs)).text(), None
         elif name == "computer_read_file":

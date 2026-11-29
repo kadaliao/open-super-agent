@@ -1754,7 +1754,8 @@
        "type": "string"
       },
       "timeout": {
-       "type": "integer"
+       "type": "integer",
+       "description": "最多等多少秒（单位是秒，不是毫秒），默认 120，最多 600。命令可能卡住（比如 ssh、等输入）时写小一点"
       }
      },
      "required": [

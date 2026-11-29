@@ -36,6 +36,8 @@ The README lists the highlights; this is the full list. For setup see [Configura
     and the Bot passes your words on to that task instead of starting a new one.
   - A task can stop and ask you: the card shows the question and options; pick one, type your own answer, or **Skip**.
     The task list tells "Waiting for your answer", "Needs you to take over" and "Needs your approval" apart.
+  - Cards a task is waiting on (approvals, questions, take-over requests, "not sure it went through") also appear under the steps in the task details,
+    not only in the chat. While a task waits for your approval, the message box says your message only reaches it after you act on the card.
   - **Try again** on a failed, canceled or interrupted task continues from where it stopped, without redoing finished steps.
     Heavy-mode tasks and tasks from before the update can't be continued.
 - **Tasks survive restarts and errors**:

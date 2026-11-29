@@ -5,7 +5,7 @@ import type { Task, TaskInfo, TaskStep } from '../types'
 import { isEnter } from '../keys'
 import BotAvatar from './BotAvatar'
 import Markdown from './Markdown'
-import { DoubtCard, QuestionCard } from './Chat'
+import { ApprovalCard, DoubtCard, QuestionCard } from './Chat'
 import { notice } from './Dialog'
 import NeedTag from './NeedTag'
 import { Icon } from '../icons'
@@ -140,8 +140,8 @@ function TaskDetail({ id, group }: { id: number; group: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const stick = useRef<boolean | null>(null)
   const loaded = !!(tk && steps)
-  // 任务问你的问题、重启后说不准做没做成的那一步：卡片放在过程下面，在这里也能答（刚答完的留一会儿，看得到选了什么）
-  const asks = Object.values(approvals).filter(a => a.task_id === id && (a.kind === 'question' || a.doubt) && (a.status === 'pending' || Date.now() / 1000 - a.ts < 600))
+  // 这个任务在等你的卡片（确认、问题、说不准做没做成、请你接手）：放在过程下面，在这里也能处理，不用回对话里找（刚处理完的留一会儿，看得到选了什么）
+  const asks = Object.values(approvals).filter(a => a.task_id === id && (a.status === 'pending' || Date.now() / 1000 - a.ts < 600))
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !loaded) return
@@ -218,7 +218,7 @@ function TaskDetail({ id, group }: { id: number; group: boolean }) {
             {running && !busy && !waiting && <div className="step-wait"><span className="spin" />{t('正在想下一步…')}</div>}
           </div>
         )}
-        {asks.map(a => a.doubt ? <DoubtCard key={a.id} a={a} inTask /> : <QuestionCard key={a.id} a={a} inTask />)}
+        {asks.map(a => a.doubt ? <DoubtCard key={a.id} a={a} inTask /> : a.kind === 'question' ? <QuestionCard key={a.id} a={a} inTask /> : <ApprovalCard key={a.id} a={a} inTask />)}
       </div>
       <TaskInput tk={tk} asking={tk.waiting_kind === 'question'} onSent={resumed} />
     </div>
@@ -268,6 +268,8 @@ function TaskInput({ tk, asking, onSent }: { tk: TaskInfo; asking: boolean; onSe
         <button className={'send' + (text.trim() && !sending ? ' on' : '')} onClick={submit} disabled={sending} title={t('发送（Enter）')} aria-label={t('发送')}><Icon name="arrow-up" size={18} /></button>
       </div>
       <div className={'composer-hint' + (err ? ' bad' : '')}>{err || (asking ? t('这句话就是给它的回答') : ended ? t('它会带着这句话接着做，做完再出一条结果')
+        : tk.waiting_kind === 'help' ? t('它在等你接手电脑：处理好后在上面的卡片里点“处理完了”，它才收到这句话')
+        : tk.waiting_kind === 'approval' || tk.waiting_approval ? t('它在等你确认：先在上面的卡片里允许或拒绝，它才收到这句话（在这里说“确认”不算）')
         : t('在它下一步之前交给它'))}</div>
     </div>
   )

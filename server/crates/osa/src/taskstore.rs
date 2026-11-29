@@ -74,19 +74,39 @@ pub fn create(task: &Task, mac: Option<&Value>) {
     );
 }
 
-/// 截图这类大图换成一句话再存
+/// 存下来的过程里留几张图：和 Worker 发给模型时留的一样多（worker.rs 里 prune_images 的 2）
+const KEEP_IMAGES: usize = 2;
+/// 更早的图换成这句。不能写成“没存下来”：接着说、重试时模型会以为自己从没看过，把当时看对的结论也撤回
+const IMAGE_GONE: &str = "（这里原来有一张图，你当时看过了；图片本身没有存下来，你当时据它写下的内容照常有效，要再核对细节就重新截图或重新打开）";
+
+/// 最近 KEEP_IMAGES 张图原样存（接着说、重试时还看得到），更早的图换成一句话，同一条消息里的文字留着
 fn slim(msgs: &[Value]) -> Vec<Value> {
-    msgs.iter()
+    let has_image = |m: &Value| m["content"].as_array().is_some_and(|a| a.iter().any(|p| p["type"] == "image_url"));
+    let mut seen = 0;
+    let mut out: Vec<Value> = msgs
+        .iter()
+        .rev()
         .map(|m| {
-            if m["content"].as_array().is_some_and(|a| a.iter().any(|p| p["type"] == "image_url")) {
-                let mut m = m.clone();
-                m["content"] = json!("（截图没有存下来，要看就重新截图）");
-                m
-            } else {
-                m.clone()
+            if !has_image(m) {
+                return m.clone();
             }
+            seen += 1;
+            if seen <= KEEP_IMAGES {
+                return m.clone();
+            }
+            let mut m = m.clone();
+            let parts: Vec<Value> = m["content"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| if p["type"] == "image_url" { json!({"type": "text", "text": IMAGE_GONE}) } else { p.clone() })
+                .collect();
+            m["content"] = json!(parts);
+            m
         })
-        .collect()
+        .collect();
+    out.reverse();
+    out
 }
 
 /// Worker 每走一步存一次
@@ -821,4 +841,29 @@ async fn api_retry(Path(task_id): Path<i64>) -> Res {
 
 pub fn routes() -> axum::Router {
     axum::Router::new().route("/api/tasks/{task_id}/message", post(api_message)).route("/api/tasks/{task_id}/retry", post(api_retry))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn img(n: i64) -> Value {
+        json!({"role": "user", "content": [{"type": "text", "text": format!("图 {n}")}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA"}}]})
+    }
+
+    #[test]
+    fn slim_keeps_latest_images_and_text() {
+        let msgs = vec![img(1), json!({"role": "assistant", "content": "看到了"}), img(2), img(3)];
+        let out = slim(&msgs);
+        assert_eq!(out.len(), 4);
+        // 最早那张换成一句话，文字留着
+        let first = out[0]["content"].as_array().unwrap();
+        assert_eq!(first[0]["text"], "图 1");
+        assert_eq!(first[1]["text"], IMAGE_GONE);
+        assert!(!first.iter().any(|p| p["type"] == "image_url"));
+        assert_eq!(out[1], msgs[1]);
+        // 最近两张原样
+        assert_eq!(out[2], msgs[2]);
+        assert_eq!(out[3], msgs[3]);
+    }
 }
