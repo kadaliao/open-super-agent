@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.29.3] - 2026-11-29
+
 ### 修复
 - 任务在等你确认时，右栏任务详情里那一步只标着“等你确认”，却没有按钮，确认卡片只在对话里；手机上任务面板盖住对话，就找不到在哪确认。
   现在确认卡片（和请你接手的卡片）也放在任务详情的过程下面，直接点。在等确认时，任务输入框下面说明：这句话要等你在卡片上允许或拒绝后才送到，在这里说“确认”不算
@@ -846,7 +848,8 @@
 - 按角色、任务和天统计费用，区分高峰和空闲价格；每日预算
 - MCP 应用接入；写操作前的确认卡片
 
-[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.2...HEAD
+[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...HEAD
+[0.29.3]: https://github.com/kadaliao/open-super-agent/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/kadaliao/open-super-agent/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/kadaliao/open-super-agent/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/kadaliao/open-super-agent/compare/v0.28.0...v0.29.0
