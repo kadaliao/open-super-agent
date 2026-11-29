@@ -62,8 +62,8 @@ pub async fn send(sender: i64, to: &Value, text: &str, origin: i64, owed: Option
     let to_id = to["id"].as_i64().unwrap_or(0);
     let to_chat = to["chat_id"].as_i64().unwrap_or(0);
     let reply = Reply { bot: sender, chat: origin, depth: depth + 1, then: owed.map(Box::new) };
-    message(origin, text, sender, json!({"kind": "dm", "to": to_id}));
-    message(to_chat, text, sender, json!({"kind": "dm", "to": to_id, "chat": origin}));
+    let source_message_id = message(origin, text, sender, json!({"kind": "dm", "to": to_id}));
+    message(to_chat, text, sender, json!({"kind": "dm", "to": to_id, "chat": origin, "source_message_id": source_message_id}));
     let turn = Turn {
         reply: Some(reply),
         depth: Arc::new(AtomicI64::new(depth + 1)),

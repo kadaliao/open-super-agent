@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { chatById, closeThread, loadOlder, markThreadSeen, sendInThread, useStore } from '../store'
 import type { Bot } from '../types'
 import Composer from './Composer'
-import { MessageList, PendingApprovals, StreamMessage } from './Chat'
+import { MessageList, PendingApprovals, StreamMessage, useMessageTarget } from './Chat'
 import { t } from '../i18n'
 import { Icon } from '../icons'
 import { useBack } from '../swipe'
@@ -33,6 +33,7 @@ export default function ThreadPanel() {
     prevHeight.current = el.scrollHeight
   }, [list, th?.root, stream?.text, stream?.thinking])
   useEffect(() => { stick.current = true }, [th?.chat, th?.rootId])
+  useMessageTarget(th?.id, scroller, stick)
   // 开着、页面正被看着、回复也加载出来了：这个讨论串的新回复算看过（窗口藏着时来的回复，回来再算）
   useEffect(() => { if (th?.id && unread && visible && list) markThreadSeen(th.id) }, [th?.id, unread, visible, list])
   useEffect(() => {

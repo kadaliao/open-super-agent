@@ -45,8 +45,8 @@ async def send(sender: int, to: dict, text: str, origin: int, owed: dict | None,
     if depth + 1 > MAX_DEPTH:
         return f"没发：Bot 之间已经转了 {MAX_DEPTH} 手，先停下来，把现在的情况告诉用户，等用户决定"
     reply = {"bot": sender, "chat": origin, "depth": depth + 1, "then": owed}
-    await _message(origin, text, sender, kind="dm", to=to["id"])
-    await _message(to["chat_id"], text, sender, kind="dm", to=to["id"], chat=origin)   # chat：从哪个对话发来的
+    source_message_id = await _message(origin, text, sender, kind="dm", to=to["id"])
+    await _message(to["chat_id"], text, sender, kind="dm", to=to["id"], chat=origin, source_message_id=source_message_id)
     asyncio.create_task(wake(to["id"], to["chat_id"], {"reply": reply, "depth": depth + 1,
                                                        "woke": {"kind": "dm", "from": sender, "text": text}}))
     return f"已私信 {to['name']}。它的回信会自动回到这个对话，到时你会接着说一轮，现在不用等"

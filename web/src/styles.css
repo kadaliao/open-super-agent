@@ -580,6 +580,7 @@ a { color: var(--link); text-decoration: none; } a:hover { text-decoration: unde
 .handoff b { font-weight: 600; }
 .handoff-text { flex-basis: 100%; color: var(--fg2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .handoff.dm { border-style: solid; background: var(--card); }
+.handoff.dm:focus { outline: 2px solid var(--link); outline-offset: 1px; }
 .handoff.dm .handoff-text { white-space: pre-wrap; }
 .handoff.dm .link-btn { margin-left: auto; font-size: var(--fs-2); }
 .handoff .expand { padding: 0; font-size: var(--fs-2); }
