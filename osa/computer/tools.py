@@ -23,14 +23,14 @@ WINDOW = BROWSER | {"computer_screenshot", "computer_click", "computer_type", "c
 
 
 def shell_secs(v) -> int:
-    """computer_shell 的 timeout：单位是秒；超过上限又像毫秒（>=1000）的按毫秒换算，比如 12000 → 12 秒"""
+    """computer_shell 的 timeout：单位是秒；超过上限又是 1000 整数倍的（12000、20000）按毫秒换算，3600 这种还是秒（封顶 600）"""
     try:
         t = int(v or 0)
     except (TypeError, ValueError):
         t = 0
     if t <= 0:
         return 120
-    if t > SHELL_MAX_S and t >= 1000:
+    if t > SHELL_MAX_S and t % 1000 == 0:
         t = -(-t // 1000)
     return max(1, min(SHELL_MAX_S, t))
 

@@ -575,11 +575,11 @@ fn shell_timeout_schema() -> Value {
     json!({"type": "integer", "description": "最多等多少秒（单位是秒，不是毫秒），默认 120，最多 600。命令可能卡住（比如 ssh、等输入）时写小一点"})
 }
 
-/// computer_shell 的 timeout：单位是秒，没写或不大于 0 用 120；超过上限又像毫秒（>=1000）的按毫秒换算（12000 → 12 秒），
-/// 不然 ssh 这类卡住的命令要等满 600 秒，先被“一直没有进展”打断
+/// computer_shell 的 timeout：单位是秒，没写或不大于 0 用 120；超过上限又是 1000 整数倍的按毫秒换算（12000 → 12 秒），
+/// 3600 这种还是秒（封顶 600）。不换算的话 ssh 这类卡住的命令要等满 600 秒，先被“一直没有进展”打断
 pub fn shell_secs(t: Option<i64>) -> i64 {
     let t = t.filter(|t| *t > 0).unwrap_or(120);
-    let t = if t > SHELL_MAX_S && t >= 1000 { (t + 999) / 1000 } else { t };
+    let t = if t > SHELL_MAX_S && t % 1000 == 0 { t / 1000 } else { t };
     t.clamp(1, SHELL_MAX_S)
 }
 
@@ -622,7 +622,9 @@ mod tests {
         assert_eq!(shell_secs(Some(900)), 600);
         assert_eq!(shell_secs(Some(12000)), 12);
         assert_eq!(shell_secs(Some(20000)), 20);
-        assert_eq!(shell_secs(Some(1500)), 2);
+        assert_eq!(shell_secs(Some(16000)), 16);
+        assert_eq!(shell_secs(Some(3600)), 600);
+        assert_eq!(shell_secs(Some(1500)), 600);
         assert_eq!(shell_secs(Some(3_600_000)), 600);
     }
 
