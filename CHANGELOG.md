@@ -4,8 +4,11 @@
 
 ## [未发布]
 
+## [0.29.4] - 2026-11-29
+
 ### 修复
-- 新收到的 Bot 私信，点「去发信的对话」会定位到当时交代任务的那条消息，即使消息已经翻出最近 60 条，或是从讨论串发来的。升级前收到的私信仍可打开来源对话
+
+- 在新收到的 Bot 私信卡片上点「去发信的对话」，会回到原来的私聊、群聊或讨论串，并高亮当时交代任务的那条消息。即使消息很早，或有几条私信内容相同，也能找到点选的那一条。升级前收到的私信仍只能打开来源对话
 
 ## [0.29.3] - 2026-11-29
 
@@ -851,7 +854,8 @@
 - 按角色、任务和天统计费用，区分高峰和空闲价格；每日预算
 - MCP 应用接入；写操作前的确认卡片
 
-[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...HEAD
+[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.4...HEAD
+[0.29.4]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/kadaliao/open-super-agent/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/kadaliao/open-super-agent/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/kadaliao/open-super-agent/compare/v0.29.0...v0.29.1
