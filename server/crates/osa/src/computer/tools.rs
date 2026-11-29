@@ -119,7 +119,7 @@ pub fn schemas() -> Vec<Value> {
             out.push(fun(
                 "computer_shell",
                 &format!("在用户这台电脑上执行 shell 命令（工作目录是工作文件夹 {}）。每条命令都要用户确认。", c.workspace()),
-                json!({"cmd": {"type": "string"}, "timeout": {"type": "integer"}}),
+                json!({"cmd": {"type": "string"}, "timeout": shell_timeout_schema()}),
                 json!(["cmd"]),
             ));
         } else if let Some((_, d)) = HOST_FILES.iter().find(|(n, _)| *n == name) {
@@ -381,7 +381,7 @@ async fn run(task: &Arc<Task>, c: &Arc<Computer>, name: &str, args: &Value, key:
             "已滚动。".into()
         }
         "computer_shell" => {
-            let secs = py::to_int(&a(&args, "timeout")).filter(|t| *t != 0).unwrap_or(120).clamp(1, SHELL_MAX_S);
+            let secs = shell_secs(py::to_int(&a(&args, "timeout")));
             let Some(cmd) = args["cmd"].as_str().map(String::from) else {
                 return Err(ComputerError("KeyError: 'cmd'".into()));
             };
@@ -569,6 +569,20 @@ async fn desktop(task: &Arc<Task>, c: &Arc<Computer>, name: &str, args: &Value, 
     Ok((done + &desk_text(&d), Some(whole(desk_png(&d)))))
 }
 
+/// computer_shell 的 timeout 参数：写明单位是秒（模型常按毫秒写成 12000）。
+/// 和 assets/schemas.json 里共用电脑那份的说明一字不差
+fn shell_timeout_schema() -> Value {
+    json!({"type": "integer", "description": "最多等多少秒（单位是秒，不是毫秒），默认 120，最多 600。命令可能卡住（比如 ssh、等输入）时写小一点"})
+}
+
+/// computer_shell 的 timeout：单位是秒，没写或不大于 0 用 120；超过上限又像毫秒（>=1000）的按毫秒换算（12000 → 12 秒），
+/// 不然 ssh 这类卡住的命令要等满 600 秒，先被“一直没有进展”打断
+pub fn shell_secs(t: Option<i64>) -> i64 {
+    let t = t.filter(|t| *t > 0).unwrap_or(120);
+    let t = if t > SHELL_MAX_S && t >= 1000 { (t + 999) / 1000 } else { t };
+    t.clamp(1, SHELL_MAX_S)
+}
+
 pub fn image_message(png: &[u8], caption: Option<&str>, coords: bool) -> Value {
     let caption = caption.unwrap_or("当前页面截图");
     let w = png.get(16..20).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).unwrap_or(0);
@@ -594,3 +608,27 @@ pub fn prune_images(msgs: &mut [Value], keep: usize) {
 
 #[allow(dead_code)]
 fn _i(_: i18n::Later) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_timeout_is_seconds_and_ms_is_converted() {
+        assert_eq!(shell_secs(None), 120);
+        assert_eq!(shell_secs(Some(0)), 120);
+        assert_eq!(shell_secs(Some(30)), 30);
+        assert_eq!(shell_secs(Some(600)), 600);
+        assert_eq!(shell_secs(Some(900)), 600);
+        assert_eq!(shell_secs(Some(12000)), 12);
+        assert_eq!(shell_secs(Some(20000)), 20);
+        assert_eq!(shell_secs(Some(1500)), 2);
+        assert_eq!(shell_secs(Some(3_600_000)), 600);
+    }
+
+    #[test]
+    fn shell_timeout_description_matches_assets() {
+        let shared = schema_list("computer_schemas").into_iter().find(|s| s["function"]["name"] == "computer_shell").unwrap();
+        assert_eq!(shared["function"]["parameters"]["properties"]["timeout"], shell_timeout_schema());
+    }
+}

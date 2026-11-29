@@ -669,7 +669,8 @@ export function DoubtCard({ a, inTask }: { a: Approval; inTask?: boolean }) {
   )
 }
 
-function ApprovalCard({ a }: { a: Approval }) {
+// inTask：放在任务面板里（不再写“来自任务 #N”）
+export function ApprovalCard({ a, inTask }: { a: Approval; inTask?: boolean }) {
   if (a.doubt) return <DoubtCard a={a} />
   if (a.kind === 'question') return <QuestionCard a={a} />
   if (a.kind === 'help') return <HelpCard a={a} />
@@ -689,7 +690,7 @@ function ApprovalCard({ a }: { a: Approval }) {
   return (
     <div className="approval-card">
       <CardHead icon="shield" label={t('等你确认')}>{t('需要你确认')}{app && <> · {tn('应用 {app}', { app: <b>@{app}</b> })}</>} <code>{tool}</code></CardHead>
-      <div className="approval-src">{tn('来自任务 #{id}{origin}：{goal}', { id: a.task_id, origin: <Origin a={a} />, goal: a.goal })}</div>
+      {!inTask && <div className="approval-src">{tn('来自任务 #{id}{origin}：{goal}', { id: a.task_id, origin: <Origin a={a} />, goal: a.goal })}</div>}
       {a.expires ? <div className="approval-note">{t('后台任务，{time} 前没确认按拒绝处理', { time: new Date(a.expires * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })}</div> : null}
       <pre className="approval-args">{a.args}</pre>
       {shell && scopes.includes('always') && <div className="approval-prefix">
