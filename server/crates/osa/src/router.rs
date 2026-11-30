@@ -18,7 +18,7 @@ use std::time::Instant;
 
 pub const ROUTER_PROMPT: &str = include_str!("prompts/router.txt");
 pub const ATTACH_BLIND: &str = "- 消息里的“[附件] 路径”是用户上传到电脑里的文件；要读或处理它就派任务，goal 里写上完整路径。";
-pub const ATTACH_SEE: &str = "- 消息里的“[附件] 路径”是用户上传到电脑里的文件。用户发的图片会直接附在消息里给你看（只带最近几张，更早的只剩路径）：看图就能回答的直接回答，不用派任务；要处理文件（读文档、裁剪图片、转格式、传到网页上）才派任务，goal 里写上完整路径。";
+pub const ATTACH_SEE: &str = "- 消息里的“[附件] 路径”是用户上传到电脑里的文件。用户发的图片、别的 Bot 私信里带来的图片会直接附在消息里给你看（只带最近几张，更早的只剩路径）：看图就能回答的直接回答，不用派任务；要处理文件（读文档、裁剪图片、转格式、传到网页上）才派任务，goal 里写上完整路径。";
 pub const STATE_PROMPT: &str = include_str!("prompts/state.txt");
 pub const GROUP_PROMPT: &str = include_str!("prompts/group.txt");
 pub const DM_TURN: &str = include_str!("prompts/dm_turn.txt");

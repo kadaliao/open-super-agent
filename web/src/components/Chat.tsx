@@ -741,6 +741,7 @@ function DmLine({ m, from, to, here }: { m: Message; from?: Bot; to?: Bot; here:
       {there && <button className="link-btn small" onClick={() => openChatOrThread(there, m.meta.source_message_id)}>{m.meta.chat && m.meta.chat !== here ? t('去发信的对话') : t('去看 {name}', { name: to?.name || '' })}</button>}
       <span className={'handoff-text' + (open ? '' : ' clamp3')}>{m.content}</span>
       {!open && <button className="expand" onClick={() => setOpen(true)}>{t('展开')}</button>}
+      <Attachments items={m.meta.attachments} />
     </div>
   )
 }

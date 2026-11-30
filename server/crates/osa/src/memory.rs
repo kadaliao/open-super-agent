@@ -202,16 +202,38 @@ pub fn defang(text: &str) -> String {
     MARKS.replace_all(text, "转述的“系统$1”").into_owned()
 }
 
-fn pick_images(recent: &[Row], limit: usize) -> HashSet<(i64, String)> {
+/// 这段话里提到的图片和文件：在 chat_id 的上下文里找，写了路径或图片编号的才算。
+/// 只从 Bot 在这个对话里看得到的消息里找，别的对话里的附件不会被带出去
+pub fn mentioned(chat_id: i64, text: &str) -> Vec<Value> {
+    let mut out: Vec<Value> = vec![];
+    for (_, _, _, meta, _) in context_rows(chat_id).0.iter().filter(|r| r.3.contains("\"attachments\"")) {
+        let meta: Value = serde_json::from_str(meta).unwrap_or(json!({}));
+        for a in meta["attachments"].as_array().into_iter().flatten() {
+            let hit = |k: &str| a[k].as_str().is_some_and(|s| !s.is_empty() && text.contains(s));
+            let same = |x: &Value| x["path"] == a["path"] && x["media"] == a["media"];
+            if (hit("path") || hit("media")) && !out.iter().any(same) {
+                out.push(a.clone());
+            }
+        }
+    }
+    out.truncate(crate::media::MAX_ATTACHMENTS);
+    out
+}
+
+/// 最近几张要附给模型看的图：用户发的，和别的 Bot 私信 me 时带来的
+fn pick_images(recent: &[Row], limit: usize, me: Option<i64>) -> HashSet<(i64, String)> {
     let mut out = HashSet::new();
     for (mid, r, _, meta, _) in recent.iter().rev() {
         if out.len() >= limit {
             break;
         }
-        if r != "user" || !meta.contains("\"media\"") {
+        if !meta.contains("\"media\"") {
             continue;
         }
         let m: Value = serde_json::from_str(meta).unwrap_or(json!({}));
+        if r != "user" && !(r == "task" && dm_to(&m, me)) {
+            continue;
+        }
         if let Some(atts) = m["attachments"].as_array() {
             for a in atts.iter().rev() {
                 let media = a["media"].as_str().unwrap_or("");
@@ -250,7 +272,7 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
         Some(s) => s.max(cut) as isize,
         None => -1,
     };
-    let shown = if images > 0 { pick_images(recent, images) } else { HashSet::new() };
+    let shown = if images > 0 { pick_images(recent, images, me) } else { HashSet::new() };
     for (k, (mid, r, c, meta, b)) in recent.iter().enumerate() {
         let k = (k + cut) as isize;
         let meta: Value = serde_json::from_str(if meta.is_empty() { "{}" } else { meta }).unwrap_or(json!({}));
@@ -263,6 +285,22 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
                 msgs.push(json!({"role": "user", "content": note}));
             }
         }
+        // 要给模型看图的，文字后面接上图片
+        let with_images = |text: String| -> Value {
+            let parts: Vec<Value> = meta["attachments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|a| a["media"].as_str().filter(|m| shown.contains(&(*mid, m.to_string()))))
+                .filter_map(crate::media::image_part)
+                .collect();
+            if parts.is_empty() {
+                return json!(text);
+            }
+            let mut content = vec![json!({"type": "text", "text": text})];
+            content.extend(parts);
+            json!(content)
+        };
         let others = viewer.is_some() && *b != viewer;
         let kind = meta["kind"].as_str().unwrap_or("");
         if r == "assistant" || kind == "result" {
@@ -310,7 +348,7 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
                 msgs.push(json!({"role": "user", "content": format!("（系统通知：{whose}提交的视频还在生成，好了会自动显示。描述：{}）", prompt_or(&c))}));
             }
         } else if r == "task" && (kind == "dm" || kind == "dm_reply") {
-            msgs.push(json!({"role": "user", "content": dm_line(&meta, &defang(&c), *b, me, &name)}));
+            msgs.push(json!({"role": "user", "content": with_images(dm_line(&meta, &defang(&c), *b, me, &name))}));
         } else if r == "task" {
             let whose = if others && b.is_some() { format!("{} 的", name(*b)) } else { String::new() };
             let note = if kind == "result" {
@@ -346,26 +384,7 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
                 c = format!("{c}\n\n{sp}");
             }
             c += &image_ids(&meta, false);
-            let mut parts = vec![];
-            if !shown.is_empty()
-                && let Some(atts) = meta["attachments"].as_array()
-            {
-                for a in atts {
-                    let media = a["media"].as_str().unwrap_or("");
-                    if shown.contains(&(*mid, media.to_string()))
-                        && let Some(p) = crate::media::image_part(media)
-                    {
-                        parts.push(p);
-                    }
-                }
-            }
-            if parts.is_empty() {
-                msgs.push(json!({"role": "user", "content": c}));
-            } else {
-                let mut content = vec![json!({"type": "text", "text": c})];
-                content.extend(parts);
-                msgs.push(json!({"role": "user", "content": content}));
-            }
+            msgs.push(json!({"role": "user", "content": with_images(c)}));
         }
     }
     msgs
@@ -393,6 +412,11 @@ fn no_leak(c: &str) -> String {
     } else {
         text
     }
+}
+
+/// 是不是私信 me 的来信（回信不算）
+fn dm_to(meta: &Value, me: Option<i64>) -> bool {
+    meta["kind"] == "dm" && me.is_some() && meta["to"].as_i64() == me
 }
 
 fn dm_line(meta: &Value, c: &str, sender: Option<i64>, me: Option<i64>, name: &dyn Fn(Option<i64>) -> String) -> String {

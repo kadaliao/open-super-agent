@@ -63,7 +63,13 @@ pub async fn send(sender: i64, to: &Value, text: &str, origin: i64, owed: Option
     let to_chat = to["chat_id"].as_i64().unwrap_or(0);
     let reply = Reply { bot: sender, chat: origin, depth: depth + 1, then: owed.map(Box::new) };
     let source_message_id = message(origin, text, sender, json!({"kind": "dm", "to": to_id}));
-    message(to_chat, text, sender, json!({"kind": "dm", "to": to_id, "chat": origin, "source_message_id": source_message_id}));
+    // 私信里提到的图片、文件一起带过去：只有路径的话，对方看不到图，只能派任务去识图
+    let mut meta = json!({"kind": "dm", "to": to_id, "chat": origin, "source_message_id": source_message_id});
+    let files = memory::mentioned(origin, text);
+    if !files.is_empty() {
+        meta["attachments"] = json!(files);
+    }
+    message(to_chat, text, sender, meta);
     let turn = Turn {
         reply: Some(reply),
         depth: Arc::new(AtomicI64::new(depth + 1)),
