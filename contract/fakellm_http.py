@@ -1,7 +1,7 @@
 """假模型，真的 HTTP 服务：服务进程照常按 config.yaml 里的地址连过来。
 
 剧本按角色排队（router、router:名字、worker、reviewer、other），按系统提示词的开头认角色。
-一条可以是字符串（直接回答）、Call / [Call, ...]（调用工具），或者函数 (body) -> 上面两种之一。
+一条可以是字符串（直接回答）、Call / [Call, ...]（调用工具）、bytes（原样发出去的流），或者函数 (body) -> 上面几种之一。
 """
 import json
 import re
@@ -147,6 +147,9 @@ class FakeLLM:
                     reply = fake._next(role, name, body)
                 if callable(reply):
                     reply = reply(body)
+                if isinstance(reply, bytes):   # 原样发出去的流，测回复到一半出错
+                    self._send(200, reply, "text/event-stream")
+                    return
                 if not body.get("tools") and not isinstance(reply, str):
                     reply = "（没给工具，只能回答）"
                 if not body.get("stream"):

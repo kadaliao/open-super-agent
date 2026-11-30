@@ -477,7 +477,8 @@ web/src/
 - Bot 发文件用 `send_file(path)`（Router 和任务都有，Heavy 的研究员没有）：图片存进 `media` 直接显示，其他文件是卡片，点开走 `/api/files/download`。
   Router 发的挂在这一轮的回复下面，任务发的挂在任务结果下面。不让模型自己拼下载链接。
 - 聊天软件里先发链接（`/media/<id>`、`/files/download?path=`）：不是 `/api/` 开头，没登录会先跳去登录页。
-- 以为能看图、服务却回 400 时，`Router._stream` 把这一轮的图片换成文字重试，并记下这个模型不能看图（`media.strip_images`）。
+- 以为能看图、服务却回 400 时，`Router::stream` 把这一轮的图片换成文字重试（`media::strip_images`）。**重试的整段回复收完、没出错，才记下这个模型不能看图**：
+  400 也可能是别的原因，而这条记录不会自己恢复，要在设置里重新点“测试”。
 
 ### 对话里画图
 - `generate_image(prompt, images?, page_id?, after?)` 只给 Router。用设置 → 模型 → 画图 选的模型（`avatars.current()`，和生成头像共用），一个都没有就让 Bot 照实说。

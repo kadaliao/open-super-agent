@@ -346,11 +346,11 @@ impl Router {
         };
         let t0 = Instant::now();
         let err_rec = |t0: Instant| memory::UsageRec { ms: Some(t0.elapsed().as_secs_f64() * 1000.0), ..Default::default() };
+        let mut blind = None;   // 去掉图片重试的：是哪个模型
         let mut stream = match client.stream(make(msgs)).await {
             Ok(s) => s,
             Err(e) if e.status == Some(400) && media::strip_images(msgs) => {
-                let (p, m) = config::role("router");
-                media::remember_test(&p, &m, "no");
+                blind = Some(config::role("router"));
                 match client.stream(make(msgs)).await {
                     Ok(s) => s,
                     Err(e) => {
@@ -410,6 +410,10 @@ impl Router {
                     c.2.push_str(tc["function"]["arguments"].as_str().unwrap_or(""));
                 }
             }
+        }
+        // 去掉图片后整段回复都收完了，才算这个模型不收图片。400 也可能是别的原因，而记下来以后不会自己恢复，要重新点“测试”
+        if let Some((p, m)) = blind {
+            media::remember_test(&p, &m, "no");
         }
         memory::record_usage(
             "router",
