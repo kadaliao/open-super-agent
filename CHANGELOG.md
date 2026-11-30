@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.29.5] - 2026-11-30
+
 ### 改动
 - 去掉了退役的 Python 版服务。桌面 App（0.25.0 起）和 `compose.yaml`（0.27.0 起）用的早就是 Rust 版，不受影响，数据也不用动；
   自己用 `Dockerfile` 构建镜像的换成 `docker build -f Dockerfile.rust .`，
@@ -868,7 +870,8 @@
 - 按角色、任务和天统计费用，区分高峰和空闲价格；每日预算
 - MCP 应用接入；写操作前的确认卡片
 
-[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.4...HEAD
+[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.5...HEAD
+[0.29.5]: https://github.com/kadaliao/open-super-agent/compare/v0.29.4...v0.29.5
 [0.29.4]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/kadaliao/open-super-agent/compare/v0.29.2...v0.29.3
 [0.29.2]: https://github.com/kadaliao/open-super-agent/compare/v0.29.1...v0.29.2

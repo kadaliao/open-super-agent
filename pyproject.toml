@@ -2,7 +2,7 @@
 # 版本号也在这里：服务从这个文件读，显示在 设置 → 备份与迁移，写进备份文件
 [project]
 name = "open-super-agent"
-version = "0.29.4"
+version = "0.29.5"
 description = "Self-hosted super agent: Router + parallel Workers + Watchdog (inspired by DeepSeek Super-agent)"
 requires-python = ">=3.11"
 dependencies = []
