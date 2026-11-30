@@ -1,4 +1,6 @@
-//! 外面推过来的事件：通用 Webhook、GitHub。对应 osa/sources/webhook.py。
+//! 外面推过来的事件：通用 Webhook、GitHub。
+//!
+//! 地址是 /hooks/<密钥>，密钥每个事件一个、随机生成，地址本身就是凭据（GitHub、表单、监控服务大多不能加自定义请求头）。
 
 use super::util::{oneline, short};
 use crate::py;

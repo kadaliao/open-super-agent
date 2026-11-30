@@ -1,5 +1,4 @@
 //! Worker：隔离的 ReAct 循环，带工具，单独执行一个任务。模型流式输出，每一步都记进任务过程（tasklog）。
-//! 对应 osa/worker.py。
 
 use crate::computer::tools as ctools;
 use crate::registry::{self, Call, Out, WORKER};

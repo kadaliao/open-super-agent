@@ -23,7 +23,7 @@ App 本身（原生部分）的新版本走 TestFlight。
 
 ## 推送
 
-自己部署的服务器拿不到我们的苹果推送密钥，所以推送经过一个中转（`push.cclsp.top`，代码是 `osa/relay.py`）。
+自己部署的服务器拿不到我们的苹果推送密钥，所以推送经过一个中转（`push.cclsp.top`，代码是 `server/crates/osa/src/relay.rs`）。
 对服务器来说它就是一个普通的网页推送服务：
 
 1. App 在中转登记手机的推送令牌，拿到一个地址 `https://push.cclsp.top/w/<随机 id>`，再在手机上生成一对加密用的密钥。
@@ -46,10 +46,10 @@ App 本身（原生部分）的新版本走 TestFlight。
 要自己打包 App 的话：
 
 ```bash
-uv sync --group relay          # 连苹果要 HTTP/2（h2）
+(cd server && cargo build --release --bin osa-relay)
 OSA_RELAY_ORIGIN=https://push.example.com OSA_RELAY_DB=/var/lib/osa-relay/relay.db \
 APNS_KEY_FILE=/path/AuthKey_XXXX.p8 APNS_KEY_ID=XXXX APNS_TEAM_ID=<团队 ID> APNS_TOPIC=<bundle id> \
-uv run uvicorn osa.relay:app --port 8790 --no-access-log --proxy-headers
+server/target/release/osa-relay --port 8790
 ```
 
 systemd 和 Caddy 的配置见 `deploy/relay/`。
@@ -61,7 +61,7 @@ systemd 和 Caddy 的配置见 `deploy/relay/`。
 ```bash
 cd mobile && npm install
 npx tauri ios build --debug --target aarch64-sim     # 模拟器调试版，在 ~/Library/Developer/Xcode/DerivedData/osa-mobile-*/Build/Products/debug-iphonesimulator/
-cd swift/WebPushCrypto && swift test                  # 推送解密（RFC 8291 的例子，和 osa/push.py 加密出来的一条）
+cd swift/WebPushCrypto && swift test                  # 推送解密（RFC 8291 的例子，和服务器加密出来的一条）
 cd src-tauri && cargo test --lib                      # 地址、配对链接、授权路径
 ```
 

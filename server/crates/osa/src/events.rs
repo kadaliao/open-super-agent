@@ -1,6 +1,19 @@
-//! 事件：某件事发生时（收到 webhook、订阅源有新文章、网页变了……），Bot 在后台处理一次。对应 osa/events.py（说明见那里）。
+//! 事件：某件事发生时（收到 webhook、订阅源有新文章、网页变了……），Bot 在后台处理一次。
 //!
 //! 事件和定时任务存在同一张表（routines），运行、运行记录、“无新内容不打扰”都共用 routines.rs；这里管事件特有的部分。
+//!
+//! 和定时任务的区别只在“什么时候跑”：定时任务按时间，事件按外面发生的事。所以两者存在同一张表（routines），
+//! 运行、运行记录、“无新内容不打扰”都共用 routines.rs；这里管事件特有的部分：
+//! - trigger 写成 {"kind": "event", "source": 来源, "params": {...}, "every": 分钟, "include", "exclude", "llm_filter", "key"}。
+//! - 来源是 registry.Source，都在 osa/sources/。三种：
+//!   push（POST /hooks/<key>，key 是每个事件自己的随机密钥，地址本身就是凭据）、poll（osa 隔一段时间去看）、
+//!   internal（osa 自己的事件，比如后台任务失败了）。
+//! - 来的事件先逐条过关键词（include / exclude），剩下的合成一次运行，再过 LLM 过滤（llm_filter），最后派给 Bot。
+//!   上一次还没跑完时新事件先排队（最多 MAX_PENDING 条），跑完接着处理，不丢。
+//! - poll 来源的状态（看到哪了）存在 event_state 表，第一次只记下现状、不报。
+//! - 参数里 secret 类型的值（邮箱授权码之类）存进保险库，参数里只留 "vault:名字"。
+//!
+//! 旧版的 webhook 定时任务（kind=webhook，地址 /hooks/<名字>）在启动时迁成 source=webhook 的事件，旧地址照旧能用（同样要 OSA_WEBHOOK_TOKEN）。
 
 use crate::db::{self, RowExt};
 use crate::registry::{self, HookReq, POLL, PUSH, ParseErr, Parsed, Source};

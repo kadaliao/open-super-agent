@@ -1,10 +1,10 @@
-//! 手机 App 的推送中转：自己部署的服务器拿不到我们的苹果推送密钥，推送经这里转给苹果（APNs）。对应 osa/relay.py。
+//! 手机 App 的推送中转：自己部署的服务器拿不到我们的苹果推送密钥，推送经这里转给苹果（APNs）。
 //!
-//! 单独运行（`osa-relay --host 0.0.0.0 --port 8790`），不碰服务的数据库和 config.yaml。环境变量和 Python 版一样：
+//! 单独运行（`osa-relay --host 0.0.0.0 --port 8790`），不碰服务的数据库和 config.yaml。环境变量：
 //!   OSA_RELAY_ORIGIN  对外地址（校验 VAPID 的 aud、拼订阅地址），默认 https://push.cclsp.top
 //!   OSA_RELAY_DB      SQLite 文件，默认 <OSA_ROOT 或当前目录>/data/relay.db
 //!   APNS_KEY_FILE、APNS_KEY_ID、APNS_TEAM_ID、APNS_TOPIC
-//! 看不到内容；不写访问日志。来源 IP 认 X-Forwarded-For（和 uvicorn --forwarded-allow-ips * 一样）。
+//! 看不到内容；不写访问日志。来源 IP 认 X-Forwarded-For。
 
 use axum::Json;
 use axum::extract::{ConnectInfo, Path};
@@ -441,7 +441,7 @@ pub fn app() -> axum::Router {
         .route("/healthz", get(health))
 }
 
-/// osa-relay 的入口：--host、--port（和 uvicorn 一样的用法）
+/// osa-relay 的入口：--host、--port
 pub async fn main() -> anyhow::Result<()> {
     let mut host = "127.0.0.1".to_string();
     let mut port: u16 = 8790;

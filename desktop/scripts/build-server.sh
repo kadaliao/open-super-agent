@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 准备桌面 App 要带的服务，放进 desktop/build/：
-#   bin/osa-server-<triple>  Rust 版服务（一个文件），Tauri 当 externalBin 放进 Contents/MacOS 并签名
+#   bin/osa-server-<triple>  服务（一个文件），Tauri 当 externalBin 放进 Contents/MacOS 并签名
 #   bin/open-agent-docs-<triple>  文档服务 Open Agent Docs（发布页下载、核对 SHA256），osa-server 自己把它当子进程起
 #   app/                     服务的根目录：config.yaml、构建好的前端（osa/static）、本机电脑的镜像文件
 # App 不带 Python：uv（uvx 应用、run_code 要的 Python）第一次用到时才下载（见 server/crates/osa/src/runtime.rs）。

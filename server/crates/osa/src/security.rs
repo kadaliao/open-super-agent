@@ -1,4 +1,25 @@
-//! 网页上能做到什么程度（config.yaml 的 security）。对应 osa/security.py。
+//! 网页上能做到什么程度（config.yaml 的 security）。
+//!
+//! 登录密码只管“能不能用这个应用”。有些功能等于把这台机器交出去，自己电脑上、桌面 App 里正常，放到公网服务器上，
+//! 密码一旦泄露就是服务器的 root：
+//! - 电脑选“本机”、打开本机终端：Bot 的命令直接在这台机器上执行；
+//! - 自定义应用的启动命令，或者改应用的 command / args / env（比如塞个 NODE_OPTIONS）：任意程序在这台机器上跑；
+//! - “文件夹”应用指到工作文件夹以外：能改系统文件；
+//! - 应用配置里引用服务的环境变量（env:名字）：服务自己的密钥（登录密码、模型的 API key）被带到别的地址。
+//!
+//! 策略表，两个键分开管（policy()）：
+//! - security.exec: host | sandbox | off —— 命令在哪跑。host：电脑能选“本机”、能开本机终端；sandbox：只在沙箱里跑（Docker / Instabox
+//!   的电脑，或者受限子进程）；off：都不行。
+//! - security.apps: any | market —— 本地进程的应用。market：只认应用市场内置清单（osa/catalog/apps）里原样的命令，用户填的值只能进
+//!   模板里留的位置，“文件夹”只能在工作文件夹里；不能新加 env: 引用。config.yaml 的 mcp_servers 里写的应用不受限（能改那个文件的人
+//!   本来就能管这台机器）。检查放在连接应用之前（mcp_hub._transport），恢复备份、直接改数据库进来的配置也挡得住。
+//!
+//! 没写这两个键时按旧的两个开关推：local_exec: true（默认）→ host / any；local_exec: false（服务器锁）→ sandbox / market；
+//! demo: true → sandbox / market。写了就以写的为准，写错的值按最严的算。以前还有 security.plugins（开发者插件，已去掉），写着也不管。
+//!
+//! security.demo: true（演示服务器：密码公开给别人试用）另外再关掉：所有本地进程的应用（npx / uvx 会下载、运行第三方代码，fetch 这类
+//! 还能访问服务器上只对本机开放的服务）、自定义应用和应用的高级设置、本机或内网的模型服务地址、改用量上限、备份的导出和恢复。
+//! 演示服务器上两个键最多到 exec: sandbox、apps: market，写得更宽也不认。
 
 use crate::{catalog, config, mcp_hub};
 use parking_lot::Mutex;

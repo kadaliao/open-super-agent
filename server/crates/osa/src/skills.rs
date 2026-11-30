@@ -1,7 +1,18 @@
 //! 技能：可复用的做事方法。用户在对话里用 /名字 调用；Bot 觉得某个技能管这件事时，自己用 use_skill 取做法照着做。
-//! 对应 osa/skills.py（技能包的格式、导入导出、分享、技能市场的说明见那里）。
 //!
 //! 技能市场的文件编进二进制（assets/skills.json，server/scripts/dump_skills.py 生成）。
+//!
+//! bot_id 为空的技能所有 Bot 共用；同名时 Bot 自己的优先。
+//!
+//! 技能包和 Claude 等用的 SKILL.md 一样：SKILL.md 开头是 YAML（name、description，可选 apps），后面是做法；
+//! 旁边可以带文件（scripts/ 里的脚本、references/ 里的参考资料……），存在 files 列（相对路径 → 内容，只收 UTF-8 文字，合计 ≤ 20 万字）。
+//! 别处写的技能也能直接导入，不认识的键忽略。apps 写了就以它为准，没写才按做法里的 @名字 找。
+//!
+//! - 导出：没带文件的是一个 .md；带了的是 zip（SKILL.md 在根上，文件按相对路径）。
+//! - 导入：.md、zip、链接（别人分享的 /skill/<token>、GitHub 上的文件或文件夹，文件夹用 GitHub 的接口列出里面的文件逐个取）。
+//!   导入的技能先打开编辑器给用户看一遍再保存：技能是交给 Bot 照着做的说明，来路不明的可能让 Bot 做不该做的事。
+//! - 分享：生成一个不可猜的链接 /skill/<token>，别人在自己的 open-super-agent 里粘贴导入；取消分享后链接失效。
+//! - 技能市场：osa/catalog/skills/<名字>/SKILL.md（英文界面装 SKILL.en.md，有的话），随项目发布；装就是复制进 skills 表（source=market）。
 
 use crate::db::{self, RowExt};
 use crate::registry::{Call, Out};
@@ -398,12 +409,13 @@ pub fn files_hint(skill: &Value) -> String {
 pub fn apps_in(body: &str) -> Vec<String> {
     let mut known: std::collections::HashSet<String> = catalog::items().into_keys().collect();
     known.extend(mcp_hub::all_apps());
-    let mut out: Vec<String> = APP_REF
-        .captures_iter(body)
-        .filter_map(|c| c.ok())
-        .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
-        .filter(|m| known.contains(m))
-        .collect();
+    app_refs(body).into_iter().filter(|m| known.contains(m)).collect()
+}
+
+/// 文字里所有 @名字，排好序、去重
+pub fn app_refs(text: &str) -> Vec<String> {
+    let mut out: Vec<String> =
+        APP_REF.captures_iter(text).filter_map(|c| c.ok()).filter_map(|c| c.get(1).map(|m| m.as_str().to_string())).collect();
     out.sort();
     out.dedup();
     out
@@ -750,7 +762,7 @@ fn url_quote(s: &str) -> String {
 async fn github_files(c: &reqwest::Client, owner: &str, repo: &str, r#ref: &str, folder: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut found: Vec<(String, Value)> = vec![];
     let mut stack: Vec<(String, String, usize)> = vec![(folder.to_string(), String::new(), 0)];
-    // 和 Python 版一样深度优先、按列表顺序
+    // 深度优先、按列表顺序
     async fn walk(
         c: &reqwest::Client,
         owner: &str,

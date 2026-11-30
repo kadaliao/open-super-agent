@@ -1,5 +1,15 @@
-//! 飞书（和海外版 Lark）：企业自建应用 + 长连接收事件。对应 osa/channels/feishu.py（协议说明见那里）。
+//! 飞书（和海外版 Lark）：企业自建应用 + 长连接收事件。
 //! OSA_FEISHU_API 可以换成假的服务器（测试用）。
+//!
+//! - 长连接的协议照官方 SDK（lark-oapi 的 ws/client.rs）：先用 App ID / App Secret 换一个 wss 地址，
+//!   连上后收发 protobuf 编码的帧（pbbp2.Frame，字段很少，这里手写编解码，不引入 protobuf 和 SDK）。
+//!   · method=0 是控制帧：每 PingInterval 秒发一次 ping，pong 里可能带新的配置。
+//!   · method=1 是数据帧：type=event 的 payload 就是事件 JSON（太大时按 sum/seq 分包）；
+//!     处理完把原帧带上 {"code":200,"data":base64(回包)} 发回去，3 秒内没回会重推，所以耗时的事都放到后台做。
+//! - 收：im.message.receive_v1（只要单聊）、card.action.trigger（卡片按钮，回包里带 toast）。
+//! - 发：普通回复用富文本（post）的 md 标签；确认请求用消息卡片（interactive，update_multi，按完按钮再 PATCH 成结果）。
+//! - “正在输入”：飞书机器人没有这个接口，在用户那条消息上加一个 Typing 表情，说完再去掉（没权限就算了）。
+//! - 同一个应用连了多处时，飞书只把事件随机推给其中一处，所以同一个应用只在一个地方连。
 
 use super::{Card, Chan, Platform, err_name, fmt};
 use crate::i18n::Later;

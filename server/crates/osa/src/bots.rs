@@ -1,5 +1,9 @@
 //! Bot 和对话的增删改查。每个 Bot 有一个私聊对话；群聊的 bot_ids 有 2–6 个，lead 是协调者。
-//! 讨论串（thread）是挂在私聊或群聊某条消息下面的子对话（kind='thread'），chat() 按上级对话的样子返回。对应 osa/bots.py。
+//! 讨论串（thread）是挂在私聊或群聊某条消息下面的子对话（kind='thread'），chat() 按上级对话的样子返回。
+//!
+//! 讨论串（thread）：针对私聊或群聊里的某一条消息（root）回复，是挂在那个对话（parent）下面的一个子对话，
+//! 表里 kind='thread'。它不出现在侧栏；成员、协调者、标题跟着上级对话走，chat() 返回时 kind 也是上级的（direct / group），
+//! 所以 Router、群聊、任务、私信回信都按普通对话处理，结果自然回到讨论串里。
 
 use crate::db::{self, RowExt};
 use crate::memory;

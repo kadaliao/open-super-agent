@@ -1,4 +1,4 @@
-"""文档（Open Agent Docs，见 docs/plans/oad.md）：只有 Rust 版有。服务自己把 open-agent-docs 当子进程起，
+"""文档（Open Agent Docs，见 docs/plans/oad.md）：服务自己把 open-agent-docs 当子进程起，
 浏览器经 /api/v1、/s/ 转过去；Bot 是 OAD 里的 Agent，save_page 的 Markdown 存成文档；评论 @ Bot 叫醒它，回答发回评论串。
 
 要有 open-agent-docs 程序：OSA_DOCS_BIN，或者 PATH 上的（brew install kadaliao/tap/open-agent-docs）。"""
@@ -13,7 +13,6 @@ from fakellm_http import Call
 
 BIN = os.environ.get("OSA_DOCS_BIN") or shutil.which("open-agent-docs")
 pytestmark = [
-    pytest.mark.skipif(conftest.IMPL != "rust", reason="文档只有 Rust 版有"),
     pytest.mark.skipif(not BIN, reason="没有 open-agent-docs 程序"),
 ]
 

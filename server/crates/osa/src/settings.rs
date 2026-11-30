@@ -1,4 +1,4 @@
-//! 界面上可修改的设置，存在数据库里（settings 表的 overrides），覆盖 config.yaml 的同名项。对应 osa/settings.py。
+//! 界面上可修改的设置，存在数据库里（settings 表的 overrides），覆盖 config.yaml 的同名项。
 //! 模型服务（地址、密钥）在 providers.rs；这里还有模型服务、单价的接口。
 
 use crate::web::{ApiError, Body, Res, ok};

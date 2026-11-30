@@ -1,6 +1,15 @@
-//! 头像图片：Bot 和群聊可以用自己的图片当头像（上传的，或者让生图模型画的）。对应 osa/avatars.py（说明见那里）。
+//! 头像图片：Bot 和群聊可以用自己的图片当头像（上传的，或者让生图模型画的）。
 //!
-//! 用哪个模型画、怎么画在 images 模块（Python 版也是 avatars 和 images 共用），这里的 choice / choose / generate 转给它。
+//! 用哪个模型画、怎么画在 images 模块，这里的 choice / choose / generate 转给它。
+//!
+//! - 图片在浏览器里裁成正方形、缩到 256 像素再传上来，存在数据库的 avatars 表里，备份时跟着走。
+//! - 用 /avatars/<id> 访问。id 是内容的哈希，同一张图只存一份。不用登录也能看（分享出去的页面也显示 Bot 的头像），
+//!   所以只收 PNG / JPEG / WebP，不收 SVG 这种能带脚本的格式。
+//! - 没人用的图片放一天后清掉：刚传上来、还没点保存的不能删。
+//! - 生图的接口（各家参数不一样）按配方调，见 generation.rs / generation.yaml，这里只管用哪个模型。
+//! - 用哪个模型画（settings 表的 image_model）和对话里画图共用：设置 → 模型 → 画图 里选，生成头像时换了也记下来。
+//!   以前叫 avatar_model，读不到新的就读旧的。照着图片画（对话里带了参考图）另选一个（image_edit_model），
+//!   没选过就用能收参考图的模型里排最前的。每画一张在 llm_calls 记一行（role=image，0 token，费用按 pricing.images）。
 
 use crate::db::{self, RowExt};
 use crate::py;
@@ -85,7 +94,7 @@ pub fn gc() {
     }
 }
 
-// ---------- 用哪个模型画（选择、列表、画都在 images 模块，这里转一下，和 Python 版 avatars.py 的接口一样） ----------
+// ---------- 用哪个模型画（选择、列表、画都在 images 模块，这里转一下） ----------
 pub fn choose(provider: &str, model: &str, edit: bool) {
     crate::images::choose(provider, model, edit);
 }

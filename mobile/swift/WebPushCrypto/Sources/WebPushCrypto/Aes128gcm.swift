@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// 网页推送的接收方（RFC 8291，aes128gcm）：服务器（osa/push.py）用这台手机的公钥加密，只有手机自己的私钥能解开。
+/// 网页推送的接收方（RFC 8291，aes128gcm）：服务器（server 的 push.rs）用这台手机的公钥加密，只有手机自己的私钥能解开。
 public enum WebPushError: Error, Equatable {
     case malformed      // 不是 aes128gcm 格式
     case decryptFailed  // 钥匙不对或者被改过

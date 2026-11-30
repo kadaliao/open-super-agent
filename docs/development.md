@@ -3,11 +3,16 @@
 ## 环境
 
 ```bash
-uv sync                              # Python 依赖
-(cd web && npm ci)                   # 前端依赖
-uv run uvicorn osa.server:app --reload --port 8765
-(cd web && npm run dev)              # 前端热更新，接口代理到 8765
+(cd web && npm ci && npm run build)                        # 前端
+(cd server && cargo build)                                 # 服务，要 Rust（rustup 装的稳定版）
+server/target/debug/osa-server --port 8765                 # 在仓库根目录跑；改了代码重新编译、重启
+(cd web && npm run dev)                                    # 前端热更新，接口代理到 8765
 ```
+
+跑接口测试还要 [uv](https://docs.astral.sh/uv/)（它会装好 Python 和测试要用的包）。
+
+加、删了应用清单，改了技能市场的技能或内置模板，要重新生成编进程序的那一份：`python3 server/scripts/dump_catalog.py`、
+`python3 server/scripts/dump_skills.py`（CI 会检查）。
 
 前端改完运行 `npm run build`，产物在 `osa/static/dist`，不进 git。
 
@@ -18,9 +23,9 @@ uv run uvicorn osa.server:app --reload --port 8765
 | | 写法 | 英文在 |
 |---|---|---|
 | 前端 | `t('保存')`、`t('最多 {n} MB', { n })`；句子里要嵌元素用 `tn('点 {b} 保存', { b: <b>…</b> })` | `web/src/locales/en.json` |
-| 后端 | `i18n.t("没有这个 Bot")`、`i18n.t("最多 {n} MB", n=n)`；模块里的常量表用 `i18n.N_("…")` 标记，显示时再 `i18n.t(值)` | `osa/locales/en.json` |
+| 后端 | `t!("没有这个 Bot")`、`t!("最多 {n} MB", n = n)`；过一会儿才显示的用 `Later::new("…")`；模块里的常量表写中文，显示时再翻 | `osa/locales/en.json` |
 
-- 改了或新加界面文字，在对应的 `en.json` 里补上英文，然后跑 `uv run python -m osa.i18n`：列出缺的、多余的、占位符对不上的翻译，
+- 改了或新加界面文字，在对应的 `en.json` 里补上英文，然后跑 `python3 server/scripts/check_i18n.py`：列出缺的、多余的、占位符对不上的翻译，
   以及前端还没包进 `t()` 的中文（CI 也会跑）。确实不用翻的那一行（要比对的标记、语言自己的名字）在行尾注释 `i18n-ignore`。
   看退出码，或者看最后“前端还有 N 行中文没包进 t()”那一行，只看“缺 0”不够。
 - 英文里要区分单复数时写成数组：`"{n} 个任务": ["{n} task", "{n} tasks"]`，按变量 `n` 是不是 1 选。
@@ -29,29 +34,29 @@ uv run uvicorn osa.server:app --reload --port 8765
   工具结果保持中文**；英文界面下只在提示词末尾加一句 `i18n.model_hint()`，让 Bot 默认用英文回复。
 - 存进数据库、之后还要按原文比对的标记（`[新话题]`、`[任务已派发]`、`[任务 #N 结果]`、`[定时任务 名字]`、`[附件] 路径`）不要翻，
   在显示的地方翻。用户在聊天软件里打字回复的命令（钉钉的“允许一次 #编号”），用 `i18n.both()` 两种语言都认。
-- 语言存在 `settings` 表的 `language`，前后端共用；切换语言会重新加载页面。后端的语言能在运行中变，所以别在 import 时就翻好。
+- 语言存在 `settings` 表的 `language`，前后端共用；切换语言会重新加载页面。后端的语言能在运行中变，所以别在启动时就翻好存着。
 - 应用清单和 Bot 模板的英文写在各自的 `en:` 里，见 [apps.md](apps.md)、[templates.md](templates.md)。
 - 英文界面在本机看：设置左下角点 English。也可以在浏览器的控制台里 `localStorage.setItem('osa.lang', 'en')` 再刷新，
   但页面加载后会跟服务端的设置对齐。
 
 ## 自动化测试
 
-有三套，CI（`.github/workflows/ci.yml`）每次提交、每个 PR 都跑：
+有两套，CI（`.github/workflows/ci.yml`）每次提交、每个 PR 都跑：
 
 | 测什么 | 怎么跑 | CI 里的任务 |
 |---|---|---|
-| Rust 版服务（`server/`）的接口：只通过 HTTP、WebSocket 和数据库文件和服务打交道 | `(cd server && cargo build) && OSA_IMPL=rust uv run pytest contract -q` | `docker`（在测试镜像里跑） |
-| Rust 版的单元测试（写在各个模块里的 `#[cfg(test)]`） | `(cd server && cargo test)` | `server` |
-| Python 版（`osa/*.py`）的进程内测试 | `uv run pytest -q` | `backend` |
+| 服务（`server/`）的接口：只通过 HTTP、WebSocket 和数据库文件和服务打交道 | `(cd server && cargo build) && uv run pytest -q` | `docker`（在测试镜像里跑） |
+| 单元测试（写在各个模块里的 `#[cfg(test)]`） | `(cd server && cargo test)` | `server` |
 
-**新功能只做在 Rust 版里，所以改了功能就要在 `contract/` 里加或改测试**，写法见下面“接口测试”。Python 版不再加功能，`tests/` 只保证它没被改坏。
+另外 `checks` 任务检查翻译和生成的文件，`server` 任务用 `osa-server check` 检查应用清单和内置模板。
+
+**改了功能就要在 `contract/` 里加或改测试**，写法见下面“接口测试”。
 
 ### 接口测试（contract/）
 
 - 每个测试文件起一个服务进程：空闲端口、临时数据目录、临时 `config.yaml`，电脑关着，模型指向假模型（`contract/fakellm_http.py`，一个真的 HTTP 服务，
   按剧本流式返回文字或工具调用，按系统提示词认角色），应用里接一个假的 stdio 应用（`contract/fake_mcp.py`）。几个人同时跑也互不干扰。
-- 默认测的是 `server/target/debug/osa-server`，先 `cargo build`；`OSA_RUST_BIN` 可以换成别的程序。不带 `OSA_IMPL=rust` 测的是 Python 版，只有 Rust 版有的功能会跳过。
-- 只有 Rust 版有的功能，测试文件开头写 `pytestmark = pytest.mark.skipif(conftest.IMPL != "rust", reason="…")`（照 `contract/test_docs.py`）。
+- 默认测的是 `server/target/debug/osa-server`，先 `cargo build`；`OSA_RUST_BIN` 可以换成别的程序。
 - 要外部东西的测试，没有就自己跳过：`test_computer.py` 要 Docker 和 `osa-computer:2` 镜像，`test_docs.py` 要 `open-agent-docs` 程序，`test_mac.py` 里本机电脑那几项要 Chrome。
 - 在 Linux 上跑（CI 跑的就是这两句，本机有 Docker 就能照着跑一遍）：
 
@@ -62,35 +67,18 @@ uv run uvicorn osa.server:app --reload --port 8765
 
   `run_code` 的沙箱要建用户命名空间，Docker 默认不让，所以要那两个 `--security-opt`；不带的话沙箱那几项会挂。
 
-### Python 版的测试（tests/）
-
-```bash
-uv run pytest -q
-```
-
-测试只测框架，不调真的模型，也不碰真的电脑（`tests/conftest.py`）：
-
-- 每次运行用一个新的临时数据目录和配置（电脑关掉、没有应用、没有旧版触发器），碰不到 `data/` 里的真实数据。
-- `llm` 换掉模型客户端：请求经 `httpx.MockTransport` 交给 `tests/fakellm.py` 里的假模型，按剧本流式返回文字或工具调用，
-  并记下每次收到的请求。剧本按角色排：`llm.script("router:Scout", Call("dispatch", {"goal": "…"}), "派出去了")`、
-  `llm.script("worker", "结果")`；`llm.bodies("router", "Scout")` 取它收到的请求，用来检查提示词和上下文。
-- `events` 冒充一个打开着的网页，收下 `broadcast` 发出的所有事件；`make_bot()` 建一个名字不重复的 Bot。
-- `until(lambda: …)` 等到条件成立；`settle()` 等后台的轮次和任务都跑完；`find(chat_id, kind=…, text=…)` 查对话里的消息。
-- 所有测试共用一个事件循环（Router、群聊的锁是常驻的）。
-
-改了 Router、群聊、私信、确认、电脑分配这些有约定的地方，加一个测试把约定写下来（Rust 版加在 `contract/`，见 `contract/test_smoke.py`、`contract/test_core.py`）。
+改了 Router、群聊、私信、确认、电脑分配这些有约定的地方，加一个测试把约定写下来（见 `contract/test_smoke.py`、`contract/test_core.py`）。
 
 ## 加一个工具
 
-工具都在注册表里（`osa/registry.py`，设计约定见 [架构](architecture.md#工具注册表)）。加一个内置工具：
+工具都在注册表里（`server/crates/osa/src/registry.rs`，设计约定见 [架构](architecture.md#工具注册表)）。加一个内置工具：
 
-1. 写 OpenAI 风格的 schema 和一个 `async def run(call: registry.Call) -> str` （或 `(str, png)`）。`call.bot`、`call.chat_id`、`call.args`、
-   `call.post`（写消息）、`call.files`（收附件）、`call.task`（Worker 里才有）够用了，不要去碰 Router 或 Task 的别的字段。
-2. 在 `osa/builtin.py` 的 `load()` 里 `ctx.tool(Tool(...))`，写明 `where`（给 Router、Worker 还是小应用）、要不要 `gated`、Worker 任务卡片上的 `progress`。
+1. 在 `server/crates/osa/assets/schemas.json` 的 `registry` 里加一项：OpenAI 风格的 `schema`、`where`（给 Router、Worker 还是小应用）、
+   要不要 `gated`（Worker 和小应用会按确认规则弹卡片；Router 不会等，自己在函数里处理，像画图那样后台等卡片）。
    加在列表末尾：顺序决定给模型的顺序，中间插会让模型服务的前缀缓存失效一次。
-3. 要用户确认的：`gated=True` 后 Worker 和小应用会按确认规则（`approvals.decide`）弹卡片；Router 不会等，自己在 `run` 里处理
-   （像画图那样后台等卡片）。
-4. 测试里用 `registry.Context("test").simple(...)` 注册假工具，结束 `dispose()`；冒充应用的工具用 `mcp_tool` fixture。
+2. 写一个 `async fn tool_xxx(c: registry::Call) -> registry::Out`，参数用 `c.arg_str("…")` 这类取，要交给用户的文件放进 `c.files`。
+3. 在 `server/crates/osa/src/builtin.rs` 的 `load()` 末尾用 `reg(...)` 登记，可以带 Worker 任务卡片上的进度文字。
+4. 在 `contract/` 里加测试：让假模型调这个工具（`Call("工具名", {…})`），检查结果。
 
 加一个事件来源见 [事件](events.md#写一个新来源)。osa 没有插件，要加的能力直接写进仓库（怎么分见 [架构](architecture.md#扩展-osa)）。
 
@@ -101,20 +89,19 @@ uv run pytest -q
 ```bash
 mkdir -p /tmp/osa-test && sqlite3 data/osa.db ".backup /tmp/osa-test/osa.db"   # 服务开着也能拷，cp 会漏掉 -wal 里的改动
 sed 's|db: data/osa.db|db: /tmp/osa-test/osa.db|' config.yaml > /tmp/osa-test/config.yaml
-OSA_DATA_DIR=/tmp/osa-test OSA_CONFIG=/tmp/osa-test/config.yaml uv run uvicorn osa.server:app --port 8766
+OSA_DATA_DIR=/tmp/osa-test OSA_CONFIG=/tmp/osa-test/config.yaml server/target/debug/osa-server --port 8766
 ```
 
 `OSA_DATA_DIR` 让工作文件夹、自己加的应用清单、本机电脑的浏览器配置这些也落在副本目录里。副本目录里没有 `vault.key`，会新生成一个，
 所以保险库里的密钥（界面上填的模型 API Key 等）在副本里解不开；要用真模型就把 `data/vault.key` 一起拷过去（或者设同一个 `OSA_VAULT_KEY`）。
 
-导入 `osa.memory`、`osa.library` 这些模块的命令（启动服务、`python -c "import osa.server"`）都会对配置里的数据库跑建表、加列。
-改表结构还没定下来时，这类命令一律带上副本的 `OSA_DATA_DIR`、`OSA_CONFIG`，免得半成品的迁移落到 `data/osa.db` 上；
+启动服务会对配置里的数据库跑建表、加列。改表结构还没定下来时，一律带上副本的 `OSA_DATA_DIR`、`OSA_CONFIG`，免得半成品的迁移落到 `data/osa.db` 上；
 也别给旧版本按位置插值的表加列（见架构文档里 `llm_usage` 那一行）。
 
 本地电脑是共用的（容器 `osa-computer`），测试和正式实例会操作同一台电脑，不要同时跑。用 Docker Compose 跑的实例用的是 compose 里自己的 `computer` 容器，和它分开。
 
-`computer.backend` 默认是 `auto`：有 Instabox 的 API Key（环境变量 `INSTABOX_API_KEY`，或者界面上填进保险库的）就用 Instabox。本机设了这个变量时，测试实例和直接调 `osa.computer.get()` 的脚本
-都会操作 Instabox 上那台（可能正是服务器上正式在用的）电脑。测试时在复制的配置里写 `backend: local`，并且 `env -u INSTABOX_API_KEY` 启动。
+`computer.backend` 默认是 `auto`：有 Instabox 的 API Key（环境变量 `INSTABOX_API_KEY`，或者界面上填进保险库的）就用 Instabox。本机设了这个变量时，测试实例
+会操作 Instabox 上那台（可能正是服务器上正式在用的）电脑。测试时在复制的配置里写 `backend: local`，并且 `env -u INSTABOX_API_KEY` 启动。
 设置 → Bot 用的电脑 里选过的存在数据库里（`settings` 表 `overrides` 的 `computer_backend`），比 `config.yaml` 优先，副本里选过云电脑的话先把它去掉。
 复制的数据库里有聊天软件连接和定时任务的话，先停掉（`update channels set enabled=0`、`update routines set enabled=0`），
 免得测试实例去抢正式机器人的消息、跑定时任务。
@@ -143,7 +130,7 @@ OSA_DATA_DIR=/tmp/osa-test OSA_CONFIG=/tmp/osa-test/config.yaml uv run uvicorn o
 - **应用**：`POST /api/market/filesystem` 从市场添加文件夹应用，再在对话里让 Bot 写文件，验证确认卡片和“总是允许”。
   登录授权的流程可以用 SDK 自带的授权服务器在本机测：写一个 `MCPServer(auth_server_provider=…)`，`authorize` 里直接带着授权码跳回 `redirect_uri`，
   再用自定义应用连它的地址，依次请求 `/oauth/start/名字` 和返回的跳转地址就能走完整个流程，不需要真实账号。
-- **应用清单**：`uv run python -m osa.catalog` 检查所有清单；新清单先放进 `data/apps/`，刷新应用页就能看到，点连接后在对话里 `@` 它试一下。
+- **应用清单**：`osa-server check` 检查所有清单；新清单先放进 `data/apps/`，刷新应用页就能看到，点连接后在对话里 `@` 它试一下。
 - **模型**：`POST /api/providers/check {"base_url":"…","api_key":"…"}` 不保存，只试地址和 key；
   `GET /api/providers/<名字>/models` 看模型列表（带单价和能不能看图）；`POST /api/models/test {"provider":"deepseek","model":"deepseek-flash"}`
   真的调一次。没有 DeepSeek key 的新实例可以 `env -u DEEPSEEK_API_KEY` 启动，看对话页的提示和在界面里填 key 的流程。
@@ -175,7 +162,6 @@ OSA_DATA_DIR=/tmp/osa-test OSA_CONFIG=/tmp/osa-test/config.yaml uv run uvicorn o
   从假服务器推一条带配对码的消息完成配对，再让 Bot 派一个要 `ask_approval` 的任务，模拟点按钮（Telegram 的 `callback_query`、飞书的 `card.action.trigger`、
   企业微信的 `template_card_event`、Discord 的 `INTERACTION_CREATE`，钉钉是回复“允许一次 #编号”），
   应该看到卡片更新成“已允许”（钉钉是另发一条结果）、任务结果发回来。陌生人的消息和按钮都应该被忽略。
-  在同一个进程里起服务（`uvicorn.Server(...).serve()`）的话，可以直接调用 `approvals.request` 造确认请求，把 `channels.save_upload` 换掉就不用开电脑。
 - **资料库**：让 Bot 把结果做成页面，`GET /api/pages` 看列表；HTML 页面在沙箱 iframe 里，
   可以写一个会 `fetch('/api/bootstrap')` 的探针页，确认请求被 CSP 拦下。
 
@@ -199,7 +185,7 @@ docker rm -f osa-computer       # 删掉旧容器，下次使用时会用新镜�
 
 代码在 `mobile/`（Tauri 2），怎么编译、在模拟器上测（包括调试版的自动测试通道）见 [iPhone App → 开发](mobile.md#开发)。
 和网页打交道的也是 `web/src/desktop.ts`：手机版的 `window.osaDesktop` 多了 `platform: 'ios'`、`push`、`openSheet`、`switchServer`、`takePendingOpen`。
-推送中转是 `osa/relay.py`，测试在 `tests/test_relay.py`（假的苹果推送服务，不连网）。
+推送中转是 `osa-relay`（`server/crates/osa/src/relay.rs`），测试在 `contract/test_relay.py`（假的苹果推送服务，不连网）。
 
 ## App 图标
 

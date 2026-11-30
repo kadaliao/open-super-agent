@@ -1,4 +1,4 @@
-//! 一个 SQLite 连接，全进程共用（Python 版的 memory.conn）。可重入的锁：同一个线程里嵌套调用不会自己锁死自己；
+//! 一个 SQLite 连接，全进程共用。可重入的锁：同一个线程里嵌套调用不会自己锁死自己；
 //! 不能拿着它跨 await（guard 不是 Send，编译器会拦）。
 
 use parking_lot::{ReentrantMutex, ReentrantMutexGuard};

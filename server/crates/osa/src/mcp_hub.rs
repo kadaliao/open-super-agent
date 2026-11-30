@@ -1,6 +1,19 @@
-//! 应用（MCP server）：添加、启用和停用，工具交给 Worker 使用。对应 osa/mcp_hub.py（说明见那里）。
+//! 应用（MCP server）：添加、启用和停用，工具交给 Worker 使用。
 //!
 //! 每个应用一个后台任务：连上、登记工具、等停用信号、清理。工具名格式为 <应用名>__<工具>。
+//!
+//! 三种连接方式：
+//! - stdio：在本机启动一个进程（npx / uvx / 可执行文件）。
+//! - http：连远程地址（Streamable HTTP）。可以在请求头里带 token，也可以走 OAuth：
+//!   用户在弹窗里登录授权，客户端用动态注册（DCR）自己拿 client_id，令牌加密存进保险库，过期自动刷新。
+//!   不支持动态注册的（比如 Slack），oauth 里写用户自己建的 client_id / client_secret。
+//! - sse：旧版的远程协议（HTTP + SSE），只提供这种地址的服务（百度网盘）用。请求头和 OAuth 和 http 一样。
+//!
+//! 应用配置存在数据库里；第一次启动时从 config.yaml 的 mcp_servers 导入。
+//! 工具名格式为 <应用名>__<工具>。deny 列表里的词出现在工具名中时，这个工具不开放。
+//! 配置里的值可以写 vault:名字 / env:名字（整个值），或在字符串里嵌 {vault:名字}，连接时才取明文。
+//!
+//! 每个应用跑在自己的后台任务里，停用时通知它退出。
 
 use crate::db::{self, RowExt};
 use crate::i18n::Later;

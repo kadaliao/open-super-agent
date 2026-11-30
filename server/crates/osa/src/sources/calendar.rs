@@ -1,5 +1,11 @@
 //! 日程快开始了：订阅 ICS 日历地址，开始前几分钟提醒一次。重复的按 RRULE 展开，去掉 EXDATE、取消了的、单独改过的那一次。
-//! 对应 osa/sources/calendar.py（说明见那里）。
+//!
+//! 每 5 分钟看一次，但 ICS 最多 FETCH_EVERY 秒才重新下载：下载下来马上展开成接下来两天的日程（重复的按 RRULE 展开，
+//! 去掉 EXDATE、取消了的、单独改过的那一次），只把这些存进 state，日历再大 state 也不大。
+//! 时间：结尾带 Z 的是 UTC；有 TZID 的按那个时区（Outlook 的 Windows 时区名，比如 “China Standard Time” 也认）；
+//! 都没有的（浮动时间）按日历的 X-WR-TIMEZONE，再没有就按这台机器的时区（和定时任务一样）。
+//! 没开始的才提醒，已经开始的不补；检查间隔比“提前几分钟”还长、下次检查时已经开始了的，宁可早点提醒也不漏。
+//! 订阅地址里带着密钥（Google 叫它“私密地址”），所以按 secret 存进保险库。
 
 use super::util::{self, oneline, short};
 use crate::registry::Source;
@@ -650,7 +656,7 @@ mod tests {
 
     #[test]
     fn expand_and_due() {
-        // 期望值是 Python 版同样的输入跑出来的（osa/sources/calendar.py，LOCAL=Asia/Shanghai）
+        // 期望值是以前的 Python 版用同样的输入跑出来的（LOCAL=Asia/Shanghai）
         let cal = parse(ICS);
         let sh = Zone::Iana(chrono_tz::Asia::Shanghai);
         let items = occurrences(&cal, at(9, 0), sh);

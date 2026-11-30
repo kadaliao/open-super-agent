@@ -1,6 +1,15 @@
-//! 对话里画图：Router 的 generate_image 工具。对应 osa/images.py（流程见那里的说明）。
-//! 用哪个模型画（settings 表的 image_model / image_edit_model）也在这里，Python 版写在 avatars.py：头像那边调这里的
+//! 对话里画图：Router 的 generate_image 工具。
+//! 用哪个模型画（settings 表的 image_model / image_edit_model）也在这里：头像那边调这里的
 //! models()、current()、choose()、draw()。
+//!
+//! - 用设置 → 模型 → 画图 里选的模型（和生成头像共用，见 avatars.rs）；一个能画图的模型都没有时照实告诉用户去设置里加。
+//! - 画图要花钱，默认每次先弹确认卡片（approvals.ASK），卡片上写描述、模型和每张的价格；点“总是允许”以后就不问了。
+//! - 要问的时候不让 Router 干等：工具马上返回“等用户确认”，卡片和画图在后台进行，Router 这一轮照常说完，
+//!   用户也能在对话里说“画吧”（Router 用 resolve_approval 处理）。不用问的直接画，几秒后返回“已画好”。
+//! - 画好的原图存进 media，对话里记一条 role=task、kind=image 的消息（带描述、模型、价格和附件），显示成 Bot 发的图片。
+//! - 参考图（images 参数）：照着改、照着画。写对话里图片的编号（上下文里“[图片] 编号”，见 memory.context）或电脑里的路径
+//!   （“[附件] 路径”）。路径先在消息的附件里找存好的那份，找不到再去电脑里读。带了参考图就用“照着图片画”的模型
+//!   （avatars.current(refs)），各家怎么传按配方（generation.yaml）。参考了哪几张记在消息的 meta.refs 里。
 
 use crate::generation::{self, Ref};
 use crate::registry::{Call, Out, PostFn};
@@ -17,7 +26,7 @@ pub const MAX_REFS: usize = 16;
 pub const NO_MODEL: &str = "没画：还没有能画图的模型。照实告诉用户：去 设置 → 模型 添加有画图模型的服务（硅基流动的 Kolors 免费，还有 OpenAI 的 gpt-image、智谱的 CogView 等），再在“画图”那一行选模型。不要假装画了，也不要派任务去画。";
 pub const NO_REF_MODEL: &str = "没画：现在的画图模型都不能照着图片画。照实告诉用户：去 设置 → 模型 添加能照着图片画的服务（硅基流动的 Qwen-Image-Edit、Kolors，OpenAI 的 gpt-image，火山方舟的 Seedream 4 以后的版本），再在“画图”里选“照着图片画”用的模型。也可以不带参考图、只按描述画。不要假装画了。";
 
-// ---------- 用哪个模型画（Python 版 avatars.py 的后半） ----------
+// ---------- 用哪个模型画 ----------
 fn setting(key: &str) -> Value {
     memory::setting(key).filter(|v| v.is_object()).unwrap_or(json!({}))
 }

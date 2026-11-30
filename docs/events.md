@@ -85,13 +85,14 @@ curl -X POST https://你的域名/hooks/<随机密钥> -H 'content-type: applica
 
 ## 写一个新来源
 
-来源都在 [`osa/sources/`](../osa/sources/)，一个模块一个或几个 `registry.Source`，放进模块的 `SOURCES` 列表就会自动登记。
-上面列表里没有的就在这里加一个模块；只有你自己用得上的（自己网站的后台、自家的服务），先看“收到 Webhook”“网页变了”够不够用。调度、过滤、排队、派任务都在 [`osa/events.py`](../osa/events.py)，来源只管两件事：
+来源都在 [`sources/`](../server/crates/osa/src/sources/)，一个模块用 `sources()` 返回一个或几个 `registry::Source`，再在 `sources/mod.rs` 的 `register()` 里登记。
+标题、说明、参数、场景、示例这些写死的信息在 `server/crates/osa/assets/sources.json`，按 id 对应。
+上面列表里没有的就在这里加一个模块；只有你自己用得上的（自己网站的后台、自家的服务），先看“收到 Webhook”“网页变了”够不够用。调度、过滤、排队、派任务都在 [`events.rs`](../server/crates/osa/src/events.rs)，来源只管两件事：
 
 - **push**：`parse(req, params)` 把请求整理成事件列表；这次不处理就返回一句原因（比如 GitHub 的 ping）。
-- **poll**：`async check(params, state)` 返回 `(新事件, 新 state)`。state 第一次是 `None`，存成 JSON，要小。
-- **internal**：订阅 osa 自己的事件（`on="task_done"`），`match(params, routine=…, **事件参数)` 返回事件列表。
+- **poll**：`check(params, state)` 返回 `(新事件, 新 state)`。state 第一次是空的，存成 JSON，要小。
+- **internal**：订阅 osa 自己的事件（比如 `task_done`），`matcher` 按参数和事件内容返回事件列表。
 
 事件是 `{"title": 一行标题, "text": 给 Bot 看的详情, "url": 链接}`。`fields` 写给用户填的参数（网页按它画表单、服务端按它检查），
 `scenarios` 写几个常见用法（标题、说明、默认参数、给 Bot 的要求、过滤规则），这是用户发现“这个来源能干嘛”的主要途径，多写几个。
-联网一律用 `osa/sources/_util.py` 的 `get()`：只抓公网地址、自己跟跳转、限大小。文字用 `N_()` 包起来，英文写进 `osa/locales/en.json`。
+联网一律用 `sources/util.rs` 的 `get()`：只抓公网地址、自己跟跳转、限大小。文字写中文，英文写进 `osa/locales/en.json`。

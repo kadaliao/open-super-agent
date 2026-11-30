@@ -1,5 +1,10 @@
 //! DeepSeek 偶尔不走正常的 tool_calls，把工具调用写进正文（DSML 标记）。认出来就当成真的工具调用去做，标记本身不给用户看。
-//! 对应 osa/dsml.py。
+//!
+//!     <｜｜DSML｜｜ invoke name="message_bot">
+//!     <｜｜DSML｜｜ parameter name="to" string="true">Quark</｜｜DSML｜｜ parameter>
+//!     </｜｜DSML｜｜ invoke>
+//!
+//! 竖线的个数、空格、外面那层 calls 都不固定。认出来就当成真的工具调用去做，标记本身不给用户看。
 
 use fancy_regex::Regex;
 use serde_json::{Map, Value};

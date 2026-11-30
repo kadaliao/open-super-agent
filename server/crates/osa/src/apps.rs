@@ -1,4 +1,4 @@
-//! 应用市场和应用的接口：/api/market、/api/apps、/oauth、/api/vault、/api/rules、/api/mcp-apps。对应 osa/server.py 里那一段。
+//! 应用市场和应用的接口：/api/market、/api/apps、/oauth、/api/vault、/api/rules、/api/mcp-apps。 里那一段。
 
 use crate::i18n::Later;
 use crate::server::broadcast;

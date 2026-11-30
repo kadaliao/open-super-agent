@@ -81,7 +81,7 @@ fill-form/
 <sub>上图：对 Radar 说“/近期动态 双链笔记 App，最近两周”，它查完网页、X、Reddit、小红书后存进资料库的报告。</sub>
 
 想加一个：在 `osa/catalog/skills/<名字>/` 里放 `SKILL.md`（中文界面装的）和 `SKILL.en.md`（英文界面装的，可选，名字和说明都用英文），
-要带的文件放在同一个文件夹里，提 PR。文件夹名只用小写字母、数字和 `-`。`tests/test_skills.py` 会检查每个技能中英文都能读出来。
+要带的文件放在同一个文件夹里，提 PR。文件夹名只用小写字母、数字和 `-`。加好后跑 `python3 server/scripts/dump_skills.py` 把它编进程序（CI 会检查有没有跑）。
 
 ## 和 Claude 的 SKILL.md 兼容
 

@@ -3,7 +3,7 @@ import en from './locales/en.json'
 
 // 界面语言。中文原文就是翻译的键：t('保存') 在英文界面显示 locales/en.json 里“保存”对应的英文，没有翻译就显示中文。
 // 语言存在服务端（服务端发的报错、卡片、推送也用它），这里在 localStorage 留一份，打开页面时不用等接口就知道用哪种。
-// 改了界面文字记得同步改 en.json，`uv run python -m osa.i18n` 会列出缺的和多余的。
+// 改了界面文字记得同步改 en.json，`python3 server/scripts/check_i18n.py` 会列出缺的和多余的。
 export type Lang = 'zh' | 'en'
 
 const detect = (): Lang => (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'

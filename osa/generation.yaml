@@ -1,6 +1,6 @@
 # 画图、生成视频：各家接口怎么调（默认配方）。代码里不写模型名和参数，全在这里。
 # 要加新的服务、新出的模型，或者改这里的，写在 config.yaml 的 generation.recipes 里（排在这些前面，同名的会替掉这里的），不用改代码。
-# 字段说明见 osa/generation.py 开头和 docs/configuration.md「画图和生成视频的配方」。
+# 字段说明见 server/crates/osa/src/generation.rs 开头和 docs/configuration.md「画图和生成视频的配方」。
 # 按顺序找，第一条 kind、host、model 都对上的算数；skip: true 的表示“这类不算”。
 
 prefer:   # 设置里选“自动”时按这个顺序挑：模型名里有这个词就算（不分大小写），都没有的排最后

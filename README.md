@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/kadaliao/open-super-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/kadaliao/open-super-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![Rust](https://img.shields.io/badge/rust-stable-b7410e)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
 简体中文 · [English](README.en.md)
@@ -120,12 +120,13 @@ docker compose up -d     # 第一次要构建镜像，大约 5–10 分钟；打
 <details>
 <summary>不用 Docker 运行</summary>
 
-需要 Python ≥ 3.11 和 [uv](https://docs.astral.sh/uv/)、Node ≥ 20；本地 Docker 电脑仍要 Docker（用 Instabox 或本机时不需要，见 [配置 → 电脑](docs/configuration.md#电脑)）。
+需要 [Rust](https://rustup.rs)（稳定版）和 Node ≥ 20，`uvx` 类应用还要 [uv](https://docs.astral.sh/uv/)；本地 Docker 电脑仍要 Docker（用 Instabox 或本机时不需要，见 [配置 → 电脑](docs/configuration.md#电脑)）。
 
 ```bash
 export DEEPSEEK_API_KEY=sk-...              # 可选，也可以打开后在 设置 → 模型 里填；环境变量一览见 .env.example
 (cd web && npm ci && npm run build)         # 构建前端
-uv run uvicorn osa.server:app --port 8765   # 打开 http://127.0.0.1:8765
+(cd server && cargo build --release)        # 编译服务，第一次要几分钟
+server/target/release/osa-server --port 8765   # 在仓库根目录运行，打开 http://127.0.0.1:8765
 ```
 
 第一次用电脑时会自动构建本地镜像，需要几分钟。国内网络可以先手动构建，用镜像源加速：

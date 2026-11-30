@@ -1,6 +1,6 @@
 //! 任务的过程存下来（task_runs）：做完的任务能接着说、失败的能重试，服务重启后接着做。
 //! 也管：用户发给任务的话（收件箱、讨论串里回复任务）、Worker 的 ask_user、停服务时让任务停在步与步之间、
-//! 重启时正在执行、说不准有没有做成的那一步（doubt）。Python 版没有这些（只有 Rust 版有）。
+//! 重启时正在执行、说不准有没有做成的那一步（doubt）。
 
 use crate::db::{self, RowExt};
 use crate::registry::{Call, Context, Out, Tool, WORKER};

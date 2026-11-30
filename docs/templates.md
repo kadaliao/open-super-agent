@@ -40,7 +40,7 @@ routines:
 - `trigger` 和定时任务一样：`{kind: daily, times: ["09:00"], days: [1,2,3,4,5]}`（周一是 1，空列表是每天）、
   `{kind: monthly, month_days: [1], times: ["09:00"]}`（每月几号）、`{kind: every, minutes: 60}`（至少 5 分钟）、
   `{kind: once, at: "2026-12-01 15:00"}`（某个时间点一次）。
-- 事件也写在 `routines` 里：`{kind: event, source: rss, params: {url: "https://sspai.com/feed"}}`。`source` 是来源的 id（见 [`osa/sources/`](../osa/sources/)），
+- 事件也写在 `routines` 里：`{kind: event, source: rss, params: {url: "https://sspai.com/feed"}}`。`source` 是来源的 id（见 [`sources/`](../server/crates/osa/src/sources/)），
   还能写 `every`（多少分钟看一次）、`include`、`exclude`（关键词）、`llm_filter`（一句话过滤规则）。webhook 类的事件装好后有自己的新地址。
   旧模板里的 `{kind: webhook}` 装的时候自动换成“收到 Webhook”事件。
 - 最多 30 个技能、20 个定时任务（含事件）、20 个应用。
@@ -88,7 +88,8 @@ en:
 2. 运行检查：
 
    ```bash
-   uv run python -m osa.templates
+   python3 server/scripts/dump_skills.py   # 把模板编进程序
+   (cd server && cargo build) && server/target/debug/osa-server check
    ```
 
    会检查格式，`apps` 里的应用应用市场里要有；做法里 `@` 了却没写进 `apps` 的会提示出来。中文、英文两个版本都检查，

@@ -1,4 +1,4 @@
-# 内置的 Bot 模板。格式见 osa/templates.py
+# 内置的 Bot 模板。格式见 docs/templates.md
 osa_template: 1
 name: 邮件管家
 description: 每个工作日早上看一遍收件箱，挑出要处理的邮件，替你起草回复（不会自己发出去）

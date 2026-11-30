@@ -681,7 +681,6 @@
   "工具 {tool} 不给界面调用": "The tool {tool} can't be called from the app's view",
   "这个操作要确认，但发起它的 Bot 已删除": "This action needs approval, but the bot it came from has been deleted",
   "缺少 uri": "Missing uri",
-  "应用出错：{e}": "App error: {e}",
   "资讯": "News & feeds",
   "金融": "Finance",
   "系统": "System",

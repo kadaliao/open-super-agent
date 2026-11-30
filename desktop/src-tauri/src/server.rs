@@ -122,7 +122,7 @@ fn spawn(l: &Launch) -> std::io::Result<Child> {
     cmd.spawn()
 }
 
-/// 怎么起服务：跑 App 里带的 osa-server（Rust 版服务，一个文件；开发版用仓库里编译好的）。
+/// 怎么起服务：跑 App 里带的 osa-server（一个文件；开发版用仓库里编译好的）。
 pub fn launch(resources: Option<PathBuf>, port: u16, secret: &str) -> Result<Launch, String> {
     let port = port.to_string();
     rust_launch(resources, &["--host", "127.0.0.1", "--port", &port], "server.log", vec![

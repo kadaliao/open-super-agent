@@ -4,6 +4,13 @@
 
 ## [未发布]
 
+### 改动
+- 去掉了退役的 Python 版服务。桌面 App（0.25.0 起）和 `compose.yaml`（0.27.0 起）用的早就是 Rust 版，不受影响，数据也不用动；
+  自己用 `Dockerfile` 构建镜像的换成 `docker build -f Dockerfile.rust .`，
+  之前用 `uv run uvicorn osa.server:app` 直接跑的，换成自己编译的 `osa-server`（见 [README](README.md#快速开始)）。
+  命令行的 `python -m osa.backup` 换成 `osa-server backup export`（恢复在网页的 设置 → 备份与迁移），
+  检查应用清单和内置模板换成 `osa-server check`
+
 ### 修复
 - 让一个 Bot 把图片交给另一个 Bot 处理（如在飞书里说“把上面的图片让文档整理员整理一下”）时，私信只带了图片的路径，没带图片。
   收信的 Bot 看不到图，只能派后台任务去识图，哪怕对话模型本来就能看图。现在私信里提到的图片、文件会一起带过去，

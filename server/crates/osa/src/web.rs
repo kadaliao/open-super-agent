@@ -92,7 +92,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Peer {
     }
 }
 
-/// 来源 IP：经本机的反向代理（Caddy）转发的按 X-Forwarded-For（和 uvicorn --proxy-headers 一样）
+/// 来源 IP：经本机的反向代理（Caddy）转发的按 X-Forwarded-For
 pub fn client_ip(h: &HeaderMap, peer: Option<SocketAddr>) -> String {
     let trusted = peer.is_some_and(|p| p.ip().is_loopback()) || std::env::var("FORWARDED_ALLOW_IPS").is_ok_and(|v| v.trim() == "*");
     if trusted

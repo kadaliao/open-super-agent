@@ -500,7 +500,7 @@ fn desktop_set_theme(app: AppHandle, webview: tauri::Webview, theme: Option<Stri
     }
 }
 
-/// 网页设置里的“切换服务器”：和菜单栏里的一样，回到启动页重新选用法。在这台电脑上运行时没有“退出登录”（见 osa/server.py 的 can_sign_out）
+/// 网页设置里的“切换服务器”：和菜单栏里的一样，回到启动页重新选用法。在这台电脑上运行时没有“退出登录”（见 server/ 的 can_sign_out）
 #[tauri::command]
 fn desktop_switch(app: AppHandle, webview: tauri::Webview) {
     if !from_ui(&webview) {

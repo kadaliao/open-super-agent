@@ -1,4 +1,4 @@
-//! 模型单价和能力：自动从 models.dev 获取，每天更新一次，存一份在数据目录（离线时用上一次的）。对应 osa/prices.py。
+//! 模型单价和能力：自动从 models.dev 获取，每天更新一次，存一份在数据目录（离线时用上一次的）。
 //!
 //! 单价是美元 / 百万 token，按 pricing.usd_rate 换成人民币。config.yaml 的 pricing.models 里写了的模型以它为准
 //! （DeepSeek 分高峰、空闲两档）。本机和内网的模型不收钱，按 0 计。
@@ -40,7 +40,7 @@ static DATA: LazyLock<RwLock<Value>> = LazyLock::new(|| {
 static STATUS: Mutex<(String, f64)> = Mutex::new((String::new(), 0.0));
 static MATCHED: LazyLock<Mutex<HashMap<(String, String, String), Option<String>>>> = LazyLock::new(Default::default);
 
-/// 1 美元换多少设置的货币（Python 版的 prices._rate）
+/// 1 美元换多少设置的货币
 pub fn usd_rate() -> f64 {
     rate()
 }

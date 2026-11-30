@@ -3,13 +3,13 @@
 ## 总览
 
 ```
-浏览器（React SPA）── WebSocket 事件 + REST ──► FastAPI（osa/server.py）
+浏览器（React SPA）── WebSocket 事件 + REST ──► FastAPI（osa/server.rs）
                                                   │
    ┌──────────────────────────────────────────────┼────────────────────────────────┐
-   │ Groups：群聊里轮到谁说（groups.py）              │ 后台                             │
-   │ Router：每个 Bot 一个（router.py）              │                                  │
-   │  · 和用户对话、派发任务、看屏幕、做简单电脑操作      │  Worker：ReAct 循环（worker.py）   │
-   │  · 工具：dispatch / cancel_task / recall /      │  Watchdog：巡检（watchdog.py）     │
+   │ Groups：群聊里轮到谁说（groups.rs）              │ 后台                             │
+   │ Router：每个 Bot 一个（router.rs）              │                                  │
+   │  · 和用户对话、派发任务、看屏幕、做简单电脑操作      │  Worker：ReAct 循环（worker.rs）   │
+   │  · 工具：dispatch / cancel_task / recall /      │  Watchdog：巡检（watchdog.rs）     │
    │    remember / forget / save_page /              │  Routines：定时与事件              │
    │    look_at_screen / browser_* / computer_*      │                                  │
    └──────────────────────────────────────────────┴────────────────────────────────┘
@@ -18,129 +18,133 @@
    Inline & Spill + 长期记忆  Library（页面、文件）         ├─ Instabox（云端微虚拟机）
                                                            ├─ 本地 Docker（Xvfb + x11vnc）
                                                            ├─ 本机（这台 Mac 上 Bot 自己的 Chrome）
-                                                           └─ 你的 Mac（派过去的任务，经 link.py）
+                                                           └─ 你的 Mac（派过去的任务，经 link.rs）
 ```
 
 一条消息的处理过程：
 
 1. 浏览器通过 WebSocket 发送 `{type: "send", chat_id, text}`。聊天软件收到的消息走同一个入口。
-   Rust 版里有两种消息不叫醒 Bot，直接交给任务（存成一条 `meta.kind=followup` 的消息）：在任务的派发或结果消息下面开讨论串回复的；
+   有两种消息不叫醒 Bot，直接交给任务（存成一条 `meta.kind=followup` 的消息）：在任务的派发或结果消息下面开讨论串回复的；
    开头是卡片编号（`OPC-12 …`）、那张卡正好有一个任务在做的。
-2. 对应 Bot 的 Router 把这条消息写入数据库，组装上下文（人设 + 能力说明 + 长期记忆 + 当前任务 + 最近的消息；Rust 版还有看板上进行中的卡），然后流式调用模型。
+2. 对应 Bot 的 Router 把这条消息写入数据库，组装上下文（人设 + 能力说明 + 长期记忆 + 当前任务 + 最近的消息，还有看板上进行中的卡），然后流式调用模型。
    “最近的消息”从最后一次“新话题”之后算起。
 3. 模型要么直接回答，要么调用工具：
-   - `dispatch`：创建一个 Task，在后台运行 Worker，Router 马上回复。Rust 版里，用户的消息引起的这一轮派的任务归到看板的一张卡上（`need_id` 指定，没有就新建一张），
+   - `dispatch`：创建一个 Task，在后台运行 Worker，Router 马上回复。用户的消息引起的这一轮派的任务归到看板的一张卡上（`need_id` 指定，没有就新建一张），
      项目的简介和目录接在任务交代后面。
-   - `tell_task`（Rust 版）：用户接着说某个任务的事（补充、纠正、追问结果），把话转给那个任务，不新派；任务已经结束的，带着这句话接着做一轮。
-   - `update_need`（Rust 版）：改卡（改标题、合并、取消、完成、换项目）。
+   - `tell_task`：用户接着说某个任务的事（补充、纠正、追问结果），把话转给那个任务，不新派；任务已经结束的，带着这句话接着做一轮。
+   - `update_need`：改卡（改标题、合并、取消、完成、换项目）。
    - `browser_*` / `computer_*` / `look_at_screen`：Router 自己做一步电脑操作，看页面文字或截图后回答。
-4. Worker 流式调用模型，每走一步都推送一个 `task` 事件，前端的任务卡片随之更新；同时把这一步记进任务过程（`tasklog.py`）：
+4. Worker 流式调用模型，每走一步都推送一个 `task` 事件，前端的任务卡片随之更新；同时把这一步记进任务过程（`tasklog.rs`）：
    思考、调工具前说的话、每次工具调用的参数和返回、写出的结果，以 `task_step` 事件推给前端（流式文字最多每 0.3 秒一段，带起始位置 `at` 去重）。
    右栏“任务”列出 Bot 做过的任务，点开实时看过程，做完也能回看。结束时写入一条 `kind=result` 的消息，以结果卡片显示。
-   Rust 版另外（`taskstore.rs`）：
+   另外（`taskstore.rs`）：
    - 每一步之前看收件箱，用户发给任务的话接进对话（过程里记一步 `kind=user`）；
    - Worker 能用 `ask_user` 问用户，问题走确认卡片的通道（`kind: "question"`），回答是 `approve` 的 `note`；
    - 发给模型的消息和每个工具结果都存进 `task_runs`，做完、失败以后能接着做（`round` 加 1）、能重试，服务重启后接着做；
    - 模型服务临时出错按 `limits.task_retry_s` 等几秒重试；
    - 任务状态一变就调 `board::task_changed`，重新算卡在哪一列、推 `board` 事件、让等它的卡开始。
-5. Watchdog 每隔 `watchdog_interval_s` 秒巡检一次，取消超时、死循环或超预算的任务。Rust 版里 `limits.task_stall_s` 秒没动静的，先取消当前这一步、从上一步重试一次，再卡住才取消任务。
-6. Rust 版停服务（SIGTERM）时不再让任务开始新的一步，等正在执行的那一步做完、存好再退出（最多 `limits.shutdown_wait_s`）。重启、卡住、停下时正在执行、
+5. Watchdog 每隔 `watchdog_interval_s` 秒巡检一次，取消超时、死循环或超预算的任务。`limits.task_stall_s` 秒没动静的，先取消当前这一步、从上一步重试一次，再卡住才取消任务。
+6. 停服务（SIGTERM）时不再让任务开始新的一步，等正在执行的那一步做完、存好再退出（最多 `limits.shutdown_wait_s`）。重启、卡住、停下时正在执行、
    没有结果的写操作记成“说不准”（存在 `task_runs.doubts`），不重做：模型拿到“不知道有没有做成”的工具结果，要它先用只读的办法查；
    同一个工具再被调用时一律弹带 `doubt` 的确认卡片，不按“总是允许”放行。只读的（不用确认的）在重启恢复、卡住重试时直接重做；点重试、接着做时不自动重做，交给模型重新决定。
 
 ## 代码目录
 
 ```
-osa/
-  server.py        HTTP / WebSocket 入口、REST 接口、VNC 桥、前端静态文件
-  auth.py          登录（OSA_PASSWORD）：登录页、签名 cookie、拦截未登录的请求和 WebSocket；跨站请求检查（开没开登录都查）、没开登录时只认本机这类访问地址
-  router.py        Bot 的常驻会话：提示词、流式输出、Router 工具；每一轮都明确在哪个对话（私聊、群聊或讨论串）里
-  groups.py        群聊：解析 @、协调者、handoff 队列、任务做完自动交接、每轮发言上限
-  dm.py            Bot 之间的私信：message_bot 发信、回信自动送回发信的对话、深度上限、排队中的一轮合并
-  teach.py         演示一遍：开始 / 结束录制、把录到的事件排成步骤、让模型写技能草稿
-  push.py          手机推送：VAPID 密钥、RFC 8291 加密、订阅、哪些事件要推
-  relay.py         手机 App 的推送中转（单独运行，不是服务的一部分）：对服务器来说是网页推送服务，验 VAPID 签名后把密文转给苹果推送，见 docs/mobile.md
+server/crates/osa/src/    服务（osa-server）。每个模块的规则和约定写在文件开头
+  server.rs        HTTP / WebSocket 入口、REST 接口、VNC 桥、前端静态文件
+  auth.rs          登录（OSA_PASSWORD）：登录页、签名 cookie、拦截未登录的请求和 WebSocket；跨站请求检查（开没开登录都查）、没开登录时只认本机这类访问地址
+  router.rs        Bot 的常驻会话：提示词、流式输出、Router 工具；每一轮都明确在哪个对话（私聊、群聊或讨论串）里
+  groups.rs        群聊：解析 @、协调者、handoff 队列、任务做完自动交接、每轮发言上限
+  dm.rs            Bot 之间的私信：message_bot 发信、回信自动送回发信的对话、深度上限、排队中的一轮合并
+  teach.rs         演示一遍：开始 / 结束录制、把录到的事件排成步骤、让模型写技能草稿
+  push.rs          手机推送：VAPID 密钥、RFC 8291 加密、订阅、哪些事件要推
+  relay.rs         手机 App 的推送中转（单独运行，不是服务的一部分）：对服务器来说是网页推送服务，验 VAPID 签名后把密文转给苹果推送，见 docs/mobile.md
   channels/        聊天软件：连接和配对、界面事件转成聊天软件里的消息和卡片、收消息走和网页一样的入口
-    telegram.py    Telegram Bot API：长轮询、内联按钮
-    feishu.py      飞书 / Lark：长连接（手写的 protobuf 帧编解码）、富文本和消息卡片
-    dingtalk.py    钉钉：Stream 长连接、会话回复地址 / batchSend 发 markdown、dtmd:// 链接代替按钮
-    wecom.py       企业微信智能机器人：长连接、按钮交互卡片、附件 AES 解密
-    discord.py     Discord：Gateway（心跳、Resume）、embed 卡片和按钮
-    fmt.py         Markdown 转各家能显示的格式、按长度切消息
-  worker.py        后台任务：Task、ReAct 循环、Heavy 模式
-  tasklog.py       任务过程：每一步的记录、实时推送、任务列表和详情、重启后标记“已中断”、按天数清理
-  memory.py        SQLite 表、对话记录、Inline & Spill 上下文、新话题、用量和费用
-  memories.py      长期记忆：每个 Bot 的记忆、共享的用户事实、做过的事、从其他助手导入
-  library.py       资料库：页面（存储、分享链接、save_page 工具）、小应用的清单和数据（page_data 工具）、电脑里的文件（列目录、删除、置顶）
-  outputs.py       Bot 的资料库（右栏）：它交给你的页面、图片、文件、链接
-  mcpapps.py       应用自带的界面（MCP Apps）：工具上的 _meta.ui、拼 CSP、取界面、替界面调工具 / 读资源、和小应用共用的确认
-  applets.py       小应用：清单校验、页面里的 SDK（window.osa，返回原文时内联）、从界面调工具（走确认规则）和替用户发消息
-  bots.py          Bot 和对话的增删改查、旧数据迁移
-  botadmin.py      Bot 管 Bot：get_bot / create_bot / update_bot / delete_bot，新建、修改、删除每次先弹卡片
-  media.py         对话里的图片、附件和生成的视频：media 表、消息的 meta.attachments、给能看图的模型带上图片、send_file、清理没人用的
-  images.py        对话里画图：generate_image 工具、画之前的确认卡片（在后台等，不卡住 Router）、画好的图发进对话
-  avatars.py       头像图片：上传的和 AI 画的、公开访问、清理没人用的；画图用哪个模型（直接画的、照着图片画的）
-  generation.py    画图、生成视频按配方调各家接口（模板、异步任务、结果下载、参考素材的临时公网地址）；配方在 generation.yaml
-  generation.yaml  默认配方：硅基流动、火山方舟、OpenAI、阿里云百炼、智谱各类模型怎么调（config.yaml 的 generation 可以加、改）
-  videos.py        对话里生成视频：generate_video 工具、确认卡片、后台提交和查进度、重启后接着查、生成好的视频发进对话
-  settings.py      界面里改的设置（覆盖 config.yaml）
-  providers.py     模型服务：接口地址加密钥，界面里加的存 settings、密钥进保险库（LLM_KEY_<名字>）
-  prices.py        模型单价和能不能看图：每天从 models.dev 取一次
-  observe.py       观测页：费用、用量、速度、出错，都从现成的记录算
-  vault.py         保险库：Fernet 加密的密钥，主密钥来自 OSA_VAULT_KEY 或 data/vault.key
-  security.py      服务器锁和演示模式：security.exec / security.apps 两个策略
-  sandbox.py       run_code、quick_code：电脑里跑，或者本机的受限子进程（macOS sandbox-exec，Linux bwrap / unshare）
-  dsml.py          DeepSeek 偶尔把工具调用写进正文（DSML 标记），认出来当成真的工具调用
-  i18n.py          界面语言：t() 按中文原文查 locales/en.json；python -m osa.i18n 检查前后端的翻译
-  backup.py        备份与迁移：加密的备份文件、恢复前检查、启动时换上、命令行
-  approvals.py     确认卡片：写操作确认（approval）、请你帮忙（help）
-  mcp_hub.py       MCP 连接（本机命令 / 远程地址）、OAuth 登录授权与令牌刷新、工具命名（<server>__<tool>）、deny / confirm 规则
-  catalog/         应用市场的目录：读取和检查清单，按模板生成连接配置（python -m osa.catalog 检查所有清单）
-    apps/          每个应用一份清单（<名字>.yaml），格式见 docs/apps.md；本机还会读 data/apps/
-    checks.py      添加应用前的检查（邮箱先试登录一次）
-    skills/        技能市场：每个技能一个文件夹（<名字>/SKILL.md，英文界面装 SKILL.en.md），格式见 docs/skills.md
-  registry.py      工具注册表：Tool（schema、run、在哪些场合能用、要不要确认）、Source（事件来源）、Context（注册返回 disposer，dispose 反向撤销）、事件 on / emit / fire
-  builtin.py       内置工具的注册：web_search、search_posts、fetch_url、save_page、read_page、page_data、send_file、generate_image、generate_video、search_memory、use_skill、
+    telegram.rs    Telegram Bot API：长轮询、内联按钮
+    feishu.rs      飞书 / Lark：长连接（手写的 protobuf 帧编解码）、富文本和消息卡片
+    dingtalk.rs    钉钉：Stream 长连接、会话回复地址 / batchSend 发 markdown、dtmd:// 链接代替按钮
+    wecom.rs       企业微信智能机器人：长连接、按钮交互卡片、附件 AES 解密
+    discord.rs     Discord：Gateway（心跳、Resume）、embed 卡片和按钮
+    fmt.rs         Markdown 转各家能显示的格式、按长度切消息
+  worker.rs        后台任务：Task、ReAct 循环、Heavy 模式
+  tasklog.rs       任务过程：每一步的记录、实时推送、任务列表和详情、重启后标记“已中断”、按天数清理
+  memory.rs        SQLite 表、对话记录、Inline & Spill 上下文、新话题、用量和费用
+  memories.rs      长期记忆：每个 Bot 的记忆、共享的用户事实、做过的事、从其他助手导入
+  library.rs       资料库：页面（存储、分享链接、save_page 工具）、小应用的清单和数据（page_data 工具）、电脑里的文件（列目录、删除、置顶）
+  outputs.rs       Bot 的资料库（右栏）：它交给你的页面、图片、文件、链接
+  mcpapps.rs       应用自带的界面（MCP Apps）：工具上的 _meta.ui、拼 CSP、取界面、替界面调工具 / 读资源、和小应用共用的确认
+  applets.rs       小应用：清单校验、页面里的 SDK（window.osa，返回原文时内联）、从界面调工具（走确认规则）和替用户发消息
+  bots.rs          Bot 和对话的增删改查、旧数据迁移
+  botadmin.rs      Bot 管 Bot：get_bot / create_bot / update_bot / delete_bot，新建、修改、删除每次先弹卡片
+  media.rs         对话里的图片、附件和生成的视频：media 表、消息的 meta.attachments、给能看图的模型带上图片、send_file、清理没人用的
+  images.rs        对话里画图：generate_image 工具、画之前的确认卡片（在后台等，不卡住 Router）、画好的图发进对话
+  avatars.rs       头像图片：上传的和 AI 画的、公开访问、清理没人用的；画图用哪个模型（直接画的、照着图片画的）
+  generation.rs    画图、生成视频按配方调各家接口（模板、异步任务、结果下载、参考素材的临时公网地址）；配方在 generation.yaml
+  videos.rs        对话里生成视频：generate_video 工具、确认卡片、后台提交和查进度、重启后接着查、生成好的视频发进对话
+  settings.rs      界面里改的设置（覆盖 config.yaml）
+  providers.rs     模型服务：接口地址加密钥，界面里加的存 settings、密钥进保险库（LLM_KEY_<名字>）
+  prices.rs        模型单价和能不能看图：每天从 models.dev 取一次
+  observe.rs       观测页：费用、用量、速度、出错，都从现成的记录算
+  vault.rs         保险库：Fernet 加密的密钥，主密钥来自 OSA_VAULT_KEY 或 data/vault.key
+  security.rs      服务器锁和演示模式：security.exec / security.apps 两个策略
+  sandbox.rs       run_code、quick_code：电脑里跑，或者本机的受限子进程（macOS sandbox-exec，Linux bwrap / unshare）
+  dsml.rs          DeepSeek 偶尔把工具调用写进正文（DSML 标记），认出来当成真的工具调用
+  i18n.rs          界面语言：t() 按中文原文查 osa/locales/en.json；server/scripts/check_i18n.py 检查前后端的翻译
+  backup.rs        备份与迁移：加密的备份文件、恢复前检查、启动时换上、命令行
+  approvals.rs     确认卡片：写操作确认（approval）、请你帮忙（help）
+  mcp_hub.rs       MCP 连接（本机命令 / 远程地址）、OAuth 登录授权与令牌刷新、工具命名（<server>__<tool>）、deny / confirm 规则
+  catalog/         应用市场的目录：读取和检查清单，按模板生成连接配置（osa-server check 检查所有清单）
+    checks.rs      添加应用前的检查（邮箱先试登录一次）
+  registry.rs      工具注册表：Tool（schema、run、在哪些场合能用、要不要确认）、Source（事件来源）、Context（注册返回 disposer，dispose 反向撤销）、事件 on / emit / fire
+  builtin.rs       内置工具的注册：web_search、search_posts、fetch_url、save_page、read_page、page_data、send_file、generate_image、generate_video、search_memory、use_skill、
                    定时任务和事件的几个、run_code、quick_code
-  tools.py         内置的网页工具：web_search、fetch_url 的入口，内网地址和不用的网站的检查，直接抓网页
-  websearch.py     搜索网页、读网页按配方调各家（默认配方 websearch.yaml：DeepSeek、Exa、Tavily、Brave、博查、SearXNG、DuckDuckGo；读网页 DeepSeek、Jina、直接抓，Reddit、X 这几个网站另有只管它们的），出错换下一家；search_posts 搜 X / Reddit / 小红书的帖子（小红书指给浏览器）；设置 → 搜索和读网页
-  websearch.yaml   搜索网页、读网页、搜帖子的默认配方（config.yaml 的 web.recipes 可以加、改）
-  unfurl.py        链接卡片：服务器取网页的标题、摘要、配图（og:*），不抓内网，缓存在 unfurls 表；YouTube 走 oEmbed
-  skills.py        技能：增删改、/名字 解析、展开成给模型的说明、use_skill；带文件的技能包；导出成 .md / zip、分享链接、从文件、zip 或链接（含 GitHub 文件夹）导入；技能市场（catalog/skills）
-  templates.py     Bot 模板：检查、内置模板（templates/*.yaml）、从 Bot 导出、分享、安装
-  search.py        按意思检索记忆和页面：中文两字一组的 FTS5、可选的 embedding、排名融合、search_memory 工具
-  routines.py      定时任务和事件的共用部分：触发方式、调度、运行记录、Bot 管它们的工具、旧 triggers 导入
-  events.py        事件：来源目录、参数检查、webhook 地址、轮询、过滤、排队（见 docs/events.md）
+  tools.rs         内置的网页工具：web_search、fetch_url 的入口，内网地址和不用的网站的检查，直接抓网页
+  websearch.rs     搜索网页、读网页按配方调各家（默认配方 websearch.yaml：DeepSeek、Exa、Tavily、Brave、博查、SearXNG、DuckDuckGo；读网页 DeepSeek、Jina、直接抓，Reddit、X 这几个网站另有只管它们的），出错换下一家；search_posts 搜 X / Reddit / 小红书的帖子（小红书指给浏览器）；设置 → 搜索和读网页
+  unfurl.rs        链接卡片：服务器取网页的标题、摘要、配图（og:*），不抓内网，缓存在 unfurls 表；YouTube 走 oEmbed
+  skills.rs        技能：增删改、/名字 解析、展开成给模型的说明、use_skill；带文件的技能包；导出成 .md / zip、分享链接、从文件、zip 或链接（含 GitHub 文件夹）导入；技能市场（osa/catalog/skills）
+  templates.rs     Bot 模板：检查、内置模板（osa/templates/*.yaml）、从 Bot 导出、分享、安装
+  search.rs        按意思检索记忆和页面：中文两字一组的 FTS5、可选的 embedding、排名融合、search_memory 工具
+  routines.rs      定时任务和事件的共用部分：触发方式、调度、运行记录、Bot 管它们的工具、旧 triggers 导入
+  events.rs        事件：来源目录、参数检查、webhook 地址、轮询、过滤、排队（见 docs/events.md）
   sources/         内置的事件来源（webhook、GitHub、订阅源、网页、邮件、日程、天气、地震、行情、公网 IP……）
-  watchdog.py      任务巡检
-  config.py        读取 config.yaml，按角色创建模型客户端
+  watchdog.rs      任务巡检
+  config.rs        读取 config.yaml，按角色创建模型客户端
   computer/
-    __init__.py    用哪台电脑（backend、choices）、current()：这个任务用的电脑（派到你的 Mac 上的是那台 Mac）
-    base.py        电脑接口、谁在用和排队、每个任务的浏览器窗口、控制权、截整个屏幕和你接手时打字（xdotool / scrot）
-    cdp_helper.py  在电脑里运行的浏览器控制脚本（只用标准库），通过 DevTools 端口操作 Chromium：给任务挑窗口、按元素或坐标操作页面、
-                   上传文件；也负责演示录制
-    local.py       Docker 沙盒：服务直接跑时自己建容器 osa-computer、经 docker exec 执行和转发 VNC；Docker Compose 部署时不碰 Docker，
+    mod.rs         用哪台电脑（backend、choices）、current()：这个任务用的电脑（派到你的 Mac 上的是那台 Mac）
+    base.rs        电脑接口、谁在用和排队、每个任务的浏览器窗口、控制权、截整个屏幕和你接手时打字（xdotool / scrot）
+    local.rs       Docker 沙盒：服务直接跑时自己建容器 osa-computer、经 docker exec 执行和转发 VNC；Docker Compose 部署时不碰 Docker，
                    经共用卷里的 unix socket（OSA_COMPUTER_SOCKET）找电脑容器里的 computerd.py
-    instabox.py    Instabox 后端
-    host.py        本机电脑：这台电脑上的 Chrome、工作文件夹，打开后还有整个屏幕（macdesk.py：截图、鼠标键盘、辅助功能）
-    mac.py         派到你的 Mac 上的任务用的电脑：和 host 一样，动手的那一步经 link.py 的连接（可以连好几台）交给那台 Mac 上的 agent.py 去做
-    link.py        你的 Mac 连进来的地方（/api/computer/link）：令牌（只存 SHA-256）、computer_links 表、每台的终端开关
-    agent.py       你的 Mac 上跑的小程序（桌面 App 在后台启动）：主动连服务器，用 host.py 的代码替派过去的任务操作这台 Mac
-    tools.py       browser_* / computer_* 工具定义、截图消息、给 Worker 的操作说明
-    image/         电脑镜像（osa-computer:2）：Xvfb、JWM 桌面、x11vnc、computerd.py
-Dockerfile          服务镜像：后端、构建好的前端、应用要用的 Node 和 uv
+    instabox.rs    Instabox 后端
+    host.rs        本机电脑：这台电脑上的 Chrome、工作文件夹，打开后还有整个屏幕（macdesk.py：截图、鼠标键盘、辅助功能）
+    mac.rs         派到你的 Mac 上的任务用的电脑：和 host 一样，动手的那一步经 link.rs 的连接（可以连好几台）交给那台 Mac 上的 agent.rs 去做
+    link.rs        你的 Mac 连进来的地方（/api/computer/link）：令牌（只存 SHA-256）、computer_links 表、每台的终端开关
+    agent.rs       你的 Mac 上跑的小程序（桌面 App 在后台启动）：主动连服务器，用 host.rs 的代码替派过去的任务操作这台 Mac
+    tools.rs       browser_* / computer_* 工具定义、截图消息、给 Worker 的操作说明
+  taskstore.rs     任务的过程存下来（task_runs）：接着做、重试、重启后接着做；收件箱和讨论串里给任务的话、ask_user、停服务时等这一步做完、说不准的那一步（doubt）
+  board.rs         需求看板和项目：needs、projects、need_tasks 表，卡在哪一列由任务算出来；派任务时归卡、update_need、消息开头的卡片编号、项目记忆的接口
+  consolidate.rs   记忆整理：每天 memory.consolidate_at 一次（也能立即跑），删过期的、按组让 filter 模型合并改写、每日摘要，整理前存底（memories_history）、撤销
+  docs.rs          文档：交给 Open Agent Docs，先过本服务的登录再转发 /api/v1/* 和分享页，见 docs/configuration.md 的“文档”
+  prompts/         提示词（router.txt、state.txt、consolidate.txt……）
+server/crates/osa/assets/  编进程序的数据：schemas.json（工具的 schema、服务商列表）、sources.json（事件来源的说明和参数）直接改；
+                    skills.json 由 server/scripts/dump_skills.py 生成
+server/scripts/     check_i18n.py 检查翻译；dump_catalog.py、dump_skills.py 在加、删应用清单，改技能、模板之后跑一次
+osa/                编进程序、带进镜像的数据，不是代码（浏览器、Mac 屏幕这两个脚本除外）：
+  locales/en.json  后端界面文字的英文
+  catalog/apps/    应用市场：每个应用一份清单（<名字>.yaml），格式见 docs/apps.md；本机还会读 data/apps/
+  catalog/skills/  技能市场：每个技能一个文件夹（<名字>/SKILL.md，英文界面装 SKILL.en.md），格式见 docs/skills.md
+  templates/       内置的 Bot 模板
+  generation.yaml  画图、生成视频的默认配方（config.yaml 的 generation 可以加、改）
+  websearch.yaml   搜索网页、读网页、搜帖子的默认配方（config.yaml 的 web.recipes 可以加、改）
+  computer/        cdp_helper.py：在电脑里运行的浏览器控制脚本（只用标准库），通过 DevTools 端口操作 Chromium，也负责演示录制；
+                   macdesk.py：Mac 上的整个屏幕、鼠标键盘；image/：电脑镜像（osa-computer:2），Xvfb、JWM 桌面、x11vnc、computerd.py
+  static/          没构建前端时的提示页；构建好的前端在 static/dist（不进 git）
+contract/           接口测试（pytest），见 docs/development.md
+Dockerfile.rust     服务镜像：osa-server、osa-relay、构建好的前端、应用要用的 Node、uv 和 Python
 compose.yaml        Docker Compose 部署：服务、常驻的 computer 容器（不挂 docker.sock），deploy/Caddyfile 是 --profile https 的反向代理，见 docs/docker.md
-deploy/             项目自己的服务器（osa.cclsp.top）的部署：lsp/ 现在用的 compose；osa.service、demo/、relay/（推送中转 osa/relay.py）是以前不用 Docker 时的 systemd 和 Caddy 配置
-desktop/            macOS 桌面 App（Tauri 2）：外壳、自带的 Python 运行环境、打包脚本，见 docs/desktop.md
+deploy/             项目自己的服务器（osa.cclsp.top）的部署：lsp/ 现在用的 compose；demo/、relay/ 是 Caddy 的配置，relay/ 里还有自己运行推送中转用的 systemd 单元
+desktop/            macOS 桌面 App（Tauri 2）：外壳、打包脚本，见 docs/desktop.md
 mobile/             iPhone App（Tauri 2）：Rust 外壳、Swift 插件、通知扩展、推送解密（WebPushCrypto），见 docs/mobile.md
-server/             Rust 版服务（osa-server），Docker 镜像（Dockerfile.rust）和桌面 App 用的都是它。crates/osa/src/ 下的模块和上面 osa/ 的文件大多同名、做同样的事；
-                    界面文字（osa/locales/en.json）、画图和搜索的配方、应用清单仍然放在 osa/ 下面，编译时编进去。下面这些只有 Rust 版有：
-  crates/osa/src/
-    taskstore.rs   任务的过程存下来（task_runs）：接着做、重试、重启后接着做；收件箱和讨论串里给任务的话、ask_user、停服务时等这一步做完、说不准的那一步（doubt）
-    board.rs       需求看板和项目：needs、projects、need_tasks 表，卡在哪一列由任务算出来；派任务时归卡、update_need、消息开头的卡片编号、项目记忆的接口
-    consolidate.rs 记忆整理：每天 memory.consolidate_at 一次（也能立即跑），删过期的、按组让 filter 模型合并改写、每日摘要，整理前存底（memories_history）、撤销
-    docs.rs        文档：交给 Open Agent Docs，先过本服务的登录再转发 /api/v1/* 和分享页，见 docs/configuration.md 的“文档”
-    prompts/       提示词（router.txt、state.txt、consolidate.txt……）
 web/public/         PWA：manifest.json、sw.js（推送和离线提示页）、图标
 web/src/
   store.ts         全局状态、REST 封装、WebSocket 事件处理
@@ -165,8 +169,8 @@ web/src/
 | `task_steps` | 后台任务的过程：每一步的类型（思考 / 工具 / 结果……）、Heavy 里是哪个研究员、标题、内容、状态、用时。`task_id` 是“任务已派发”那条消息的 id；工具那一步的工具名在 `name`（标题会被进度说明盖掉）；只留最近 `memory.task_log_days` 天 |
 | `memories` | 长期记忆。`bot_id` 为空的是共享的用户事实；`kind=work` 是自动记的“做过的事”，`kind=digest` 是每日摘要（共享）。`until` 是截止日（那一天结束的时刻，空的不过期），`pinned` 是置顶；`project_id` 不为空的是项目记忆（`bot_id` 也为空，不算共享的） |
 | `memories_history` | 记忆整理前的原样（整行 JSON），按 `run` 留最近 7 次，撤销时放回去 |
-| `task_runs` | 任务的过程（Rust 版）：发给模型的消息和工具结果、第几轮（`round`）、派发时的参数、停下时还开着的步（`open_steps`）、说不准的写操作（`doubts`） |
-| `projects`、`needs`、`need_tasks` | 需求看板（Rust 版）：项目（编号前缀 `key`、下一个编号）、卡片（标题、描述、你的原话、手动标的状态、交给谁、`after`、归档）、卡片和任务的对应 |
+| `task_runs` | 任务的过程：发给模型的消息和工具结果、第几轮（`round`）、派发时的参数、停下时还开着的步（`open_steps`）、说不准的写操作（`doubts`） |
+| `projects`、`needs`、`need_tasks` | 需求看板：项目（编号前缀 `key`、下一个编号）、卡片（标题、描述、你的原话、手动标的状态、交给谁、`after`、归档）、卡片和任务的对应 |
 | `pages`、`file_pins` | 资料库的页面（`share_token` 不为空表示已分享）和置顶的文件路径 |
 | `computer_links` | 连进来的 Mac：名字、令牌的 SHA-256、终端开没开（`shell`）、那台 Mac 的编号（`device`，同一台只留一行） |
 | `push_subs` | 开启了推送的设备（推送服务地址和密钥）；VAPID 私钥存在 `settings` 的 `vapid` 里 |
@@ -191,7 +195,7 @@ web/src/
   每轮都会变的（当前任务、待确认的写操作、这一轮能用的工具、相关的更早记忆、最近做过的事、这一轮的来由）用 `STATE_PROMPT` 接在最新一条用户消息后面（`router.with_state`），
   不存进数据库。不另起一条 system（Qwen 等模型的对话模板不接受出现在对话中间的 system），也不另起一条 user（有的接口不接受连着两条 user）。
 - 对话历史每满 `memory.inline_messages` 条才把更早的一批整体移出（`memory.context` 里的 `cut`），不是每来一条就挪一格。
-- 往系统提示词里加东西之前先想：它每轮会不会变？会变就放进 `STATE_PROMPT`。`tests/test_prompt_cache.py` 检查连续几轮的系统提示词和历史前缀逐字不变。
+- 往系统提示词里加东西之前先想：它每轮会不会变？会变就放进 `STATE_PROMPT`。连续几轮的系统提示词和历史前缀要逐字不变。
 
 ### 外部文字
 - 给 Router 的“（系统通知：……）”只是普通文字。别的 Bot 的发言、私信和回信、交接备注、任务结果都可能带着网页、邮件里的原文，
@@ -245,7 +249,7 @@ web/src/
 ### 群聊
 - **一个 Bot 一个 Router**，私聊和群聊共用；`Router.lock` 让同一个 Bot 一次只说一轮。每轮开始时设置 `self.chat`，
   工具（dispatch、handoff、recall）都用它；任务记下自己的 `chat_id`，结果回到派任务的那个对话。
-- **谁来说由 `groups.py` 决定**，Router 不自己抢话：@ 到的按顺序 → 没 @ 就是协调者 → 发言中 handoff 出去的排到最前面。
+- **谁来说由 `groups.rs` 决定**，Router 不自己抢话：@ 到的按顺序 → 没 @ 就是协调者 → 发言中 handoff 出去的排到最前面。
   同一个群一次只跑一轮（`Group.lock`）；用户的新消息会先显示出来，等上一轮说完再处理。
 - 群聊上下文按“谁在看”组装（`memory.context(chat_id, viewer)`）：自己的回复保持 assistant（带 reasoning），
   别的 Bot 的发言变成“【名字】……”，交接记录写明谁交给谁。
@@ -301,21 +305,21 @@ web/src/
   应用的工具在连上时定 `parallel`（`mcp_hub._parallel`、`approvals.read_only`）：服务端的 `readOnlyHint` 优先，没标的看名字，拿不准就当成写；带界面的是 0（结果下面的界面按顺序挂）；远程 3，stdio 1（不知道它里面经不经得起同时几个请求）。Router 的工具都是本地的快操作，没做并行。
   `run` 只看 `Call`（谁在调、结果发到哪、卡片发到哪、`post` 写消息、`files` 收附件、`env`），不碰 Router 或 Task 的内部状态。
 - **谁注册东西谁拿一个 `Context`**（工具、事件监听、事件来源、后台任务、清理函数），每次注册返回 disposer，`dispose()` 反向撤销全部：
-  内置工具和 `osa/sources/` 里的事件来源都登记在 `builtin.py` 的那个 `Context` 上；MCP 应用每个一个 `Context`（`mcp:<名字>`），
-  断开、重连时先 dispose，不留孤儿工具。新加一个内置工具：在 `builtin.py` 里注册一次就行，Router 和 Worker 都有了。
+  内置工具和 `sources/` 里的事件来源都登记在 `builtin.rs` 的那个 `Context` 上；MCP 应用每个一个 `Context`（`mcp:<名字>`），
+  断开、重连时先 dispose，不留孤儿工具。新加一个内置工具：在 `builtin.rs` 里注册一次就行，Router 和 Worker 都有了。
   同名工具不能覆盖：`Context.tool` 遇到别人注册过的名字直接报错；`gated=True` 的工具不能给 ROUTER（Router 不能停下来等确认），注册时 `ValueError`。
   注册的**顺序就是给模型的顺序**，顺序稳定模型服务的前缀缓存才命中，别随手调换。
 - 事件：工具的实现只 `registry.emit("pages_changed")`，服务端在自己的 `Context` 上 `on(...)` 再广播给网页；
   工具不需要知道有 WebSocket。`registry.fire` 发出去不等监听器，现在只有 `task_done`（任务做完或失败、结果写进对话之后），
   内置的“后台任务失败了”事件来源听它；任务这种不能被拖慢的地方用 `fire`，要等结果的才用 `emit`。没人听时 `fire` 直接返回。
-- 还没迁的：电脑工具（`computer/tools.py`，和任务、窗口、控制权绑得紧）、Router 自己的几个（dispatch、cancel_task 这类改 Router 状态的）、
+- 还没迁的：电脑工具（`computer/tools.rs`，和任务、窗口、控制权绑得紧）、Router 自己的几个（dispatch、cancel_task 这类改 Router 状态的）、
   botadmin（弹卡片、叫醒 Bot）。Router / Worker 先处理这些，注册表是最后一道。
 - 前端对应的是 `web/src/cards.tsx`：按消息的 `meta.kind` 注册卡片，`registerCard` 返回撤销函数，内置的在 `Chat.tsx` 末尾注册。
 
 ### 扩展 osa
 - 没有进程内的插件：开发者插件（`data/plugins` 里的 Python）做过，后来整个去掉了。插件主要解决第三方开发者怎么分发代码，osa 用不着（见 [扩展体系改造](plans/extensions.md)）。
 - 要加能力按这个分：接外部服务写成应用（MCP，进程外，见 [apps.md](apps.md)）；教 Bot 做事写成技能；算东西用 `run_code`（沙箱）；
-  要碰 osa 自己的东西，直接改仓库：新工具加进 `builtin.py`，新事件来源加进 `osa/sources/`（见 [事件](events.md#写一个新来源)）。
+  要碰 osa 自己的东西，直接改仓库：新工具加进 `builtin.rs`，新事件来源加进 `sources/`（见 [事件](events.md#写一个新来源)）。
 - **Agent 的循环由项目自己负责**：别给 Router / Worker 加让外部代码改请求、改结果的钩子（提示词缓存、defang、Router 要快这些约定很容易被悄悄破坏）。
 
 ### 应用自带的界面（MCP Apps）
@@ -402,14 +406,14 @@ web/src/
 - 装好的技能来源记为 `import`；webhook 类定时任务的名字全局唯一，重名时加 `-2`。
 
 ### 备份与迁移
-- 导出先在事件循环里用 SQLite 的 backup 接口做快照（服务照常运行），解密密钥、压缩、加密放到线程里。
+- 导出先用 SQLite 的 backup 接口做快照（服务照常运行），解密密钥、压缩、加密放到线程里。
   快照里的 `vault` 表清空，密钥明文放进同一个加密包；恢复时用这台的主密钥重新加密，所以主密钥不用跟着走。
 - 文件格式：`OSABAK1` + 一行 JSON 头（scrypt 参数、salt、nonce 前缀），后面是 zip 按 1 MiB 分块的 AES-256-GCM 密文。
   nonce 里有块号和“是不是最后一块”，头作为附加数据，所以口令不对、截短、改过都解不开。分块是为了大备份也不占内存（服务器 MemoryMax 600M）。
 - 恢复不在运行中换数据库：`stage` 解密、`integrity_check`、重加密密钥、清掉 `computers`、停用聊天软件，放到 `data/restore/`；
-  确认后写上 `ready`，向自己发 SIGTERM。uvicorn 正常关闭，lifespan 收尾的最后 `os.execv(sys.executable, sys.orig_argv)` 用同样的命令行重新执行，
-  `server.py` 在导入任何会打开数据库的模块之前调用 `backup.apply_pending()` 换上新库（旧库连同 `-wal`、`-shm` 改名留着）。
-  systemd、Docker（`python -m uvicorn`）、直接运行都能这样重启；`--reload` 的子进程重新执行不了，只能退出等手动重启。
+  确认后写上 `ready`，向自己发 SIGTERM。服务正常关闭，最后 `backup::restart_if_requested()` 用同样的命令行重新执行自己，
+  `server.rs` 在打开数据库之前调用 `backup.apply_pending()` 换上新库（旧库连同 `-wal`、`-shm` 改名留着）。
+  systemd、Docker、直接运行都能这样重启。
 - 命令行和服务各自打开数据库；命令行先检查主密钥能不能解开保险库里的值，对不上（没带 `OSA_VAULT_KEY`）就拒绝。
 
 ### 界面语言
@@ -433,20 +437,20 @@ web/src/
 - 什么时候推：所有页面都没被看着时（前端在切前后台时发 `visibility`），把确认、帮忙、任务结果、Bot 回复推出去；流式输出之类的过程事件不推。
 - 开了推送的设备不再弹页面自己的系统通知（`localStorage osa.push`），免得重复。
 - Service Worker 不缓存接口和页面，只在连不上服务器时返回一个提示页。
-- iPhone App 也走这条路，服务器不分网页和 App：App 在推送中转（`osa/relay.py`）登记，拿到一个地址，连同手机上生成的公钥当成普通的推送订阅交给 `/api/push/subscribe`。
+- iPhone App 也走这条路，服务器不分网页和 App：App 在推送中转（`osa-relay`）登记，拿到一个地址，连同手机上生成的公钥当成普通的推送订阅交给 `/api/push/subscribe`。
   中转验 VAPID 签名（只认登记时那台服务器的公钥）后把密文转给苹果，手机上的通知扩展解密。中转看不到内容，见 docs/mobile.md。
 - App 连上一台服务器后、这台手机还没给它开推送时，页面用自己的对话框问一次（`store.ts` 的 `askPush`，回答过记在 `localStorage osa.pushAsked`）：
   点了“开启”才弹系统的权限框（一台手机只弹一次，不能一启动就用掉）；拒绝过的（`push.status()` 是 `denied`）只提示去系统设置里改。
 - 推送内容带 `badge`（待确认数，App 显示在图标上）；带 RFC 8030 的 `Topic` 头（tag 的哈希），同一个对话的新推送替换还没送到的旧推送。
 
 ### 记忆与资料库
-- **两种“记忆”别混**：`memory.py` 是对话记录（Inline & Spill，只在本对话里有效）；`memories.py` 是长期记忆，
+- **两种“记忆”别混**：`memory.rs` 是对话记录（Inline & Spill，只在本对话里有效）；`memories.rs` 是长期记忆，
   写进每轮的系统提示词，跨新话题、跨对话保留。
 - 记忆由 Router 自己用 `remember` / `forget` 维护，不额外调模型去“提取”。共享的只放名字、时区这类关于用户本人的基本事实，
   其余都记在 Bot 自己名下，所以 B 不会知道你对 A 提的要求。
 - Worker 的系统提示词带上用户事实和这个 Bot 的记忆（不含做过的事），这样派出去的任务也按偏好做。
 - “做过的事”只在对话里派的任务完成时记一笔（取任务描述第一行，不调模型）；定时任务有自己的运行记录，不重复记。
-- 记忆整理（Rust 版的 `consolidate.rs`）是唯一会让模型改记忆的地方：模型只返回操作列表（keep / rewrite / merge / delete，带编号），服务端照着做；置顶的不交给模型，没提到的一律保留，要删的超过一半当作答坏了、这一组不动。改写的内容和 `remember` 一样过 `memories.clean`（挡掉像密钥的）。
+- 记忆整理（`consolidate.rs`）是唯一会让模型改记忆的地方：模型只返回操作列表（keep / rewrite / merge / delete，带编号），服务端照着做；置顶的不交给模型，没提到的一律保留，要删的超过一半当作答坏了、这一组不动。改写的内容和 `remember` 一样过 `memories.clean`（挡掉像密钥的）。
 - 过了截止日的记忆不进提示词、不进 `related`、按意思查也查不到；系统提示词只在到期那一刻变一次，前缀缓存只在那时失效。每日摘要放在每轮的状态里（`STATE_PROMPT`），不进系统提示词。
 - 页面的链接写成 `/library/pages/<id>`，对话里点击会在资料库里打开；分享链接是 `/s/<token>`，前端只渲染这一页。
 - **HTML 页面只能通过 `/raw` 地址显示**，响应头带 CSP：`sandbox`（来源变成 null）、`connect-src 'none'`（不能请求接口或开 WebSocket）。
@@ -530,4 +534,4 @@ web/src/
 - 截图消息放在本轮所有 `tool` 消息之后，并且只在当轮使用，不写进数据库。
 
 ### 新增电脑后端
-继承 `Computer`，实现 `status / start / pause / exec / open_vnc` 这几个方法，然后在 `computer/__init__.py` 的 `get()` 里注册。浏览器动作（`cdp_helper.py`）、截屏都基于 `exec`，不需要重新实现。
+实现 `Backend`（`computer/base.rs`）的 `status / start / pause / exec / open_vnc` 这几个方法，然后在 `computer/mod.rs` 里注册。浏览器动作（`cdp_helper.py`）、截屏都基于 `exec`，不需要重新实现。

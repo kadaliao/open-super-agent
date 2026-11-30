@@ -1,8 +1,21 @@
-//! 你的 Mac 上跑的小程序（osa/computer/agent.py）：桌面 App 在你同意“允许派任务到这台 Mac”后在后台启动它（`osa-server agent`），
+//! 你的 Mac 上跑的小程序：桌面 App 在你同意“允许派任务到这台 Mac”后在后台启动它（`osa-server agent`），
 //! 它主动连到服务器的 /api/computer/link，替派到这台 Mac 上的任务操作它。动手的代码就是本机电脑的（host.rs 的 Place::Local）。
-//! 线上的消息和 Python 版一样，旧版服务器、新版服务器都能连。
+//! 线上的消息要兼容旧版：旧版服务器、旧版 App 还在用。
 //!
 //! 环境变量：OSA_LINK_URL（wss://服务器/api/computer/link）、OSA_LINK_TOKEN、OSA_DATA_DIR、OSA_PARENT_PID。
+//!
+//! 它主动连到服务器的 /api/computer/link（服务器那边见 link.rs、mac.rs），替派到这台 Mac 上的任务操作它。动手的代码就是本机电脑的（host.rs）：
+//! - Bot 专用的 Chrome：单独的配置目录，和“在这台电脑上运行”时共用，在那边登录过的网站这里也能用；
+//! - 文件：读写、列目录、删除、往网页上传都只在工作文件夹里（服务器给的路径在 Mac 上再查一遍）；
+//! - 整个屏幕：你在 Mac 上同意时就包括屏幕；能不能做看 App 有没有“辅助功能”和“屏幕录制”权限；
+//!   屏幕上的动作在 Mac 上照样不碰 Open Super Agent 自己的窗口；
+//! - 终端：执行服务器发来的命令，在工作文件夹里、以你的身份运行，环境变量里的密钥不传过去。开不开在服务器上管
+//!   （电脑面板里每台 Mac 的“允许 Bot 用终端”，默认关），每条命令先在对话里问你（approvals.rs）。
+//!   hello 里的 shell 是告诉服务器这一版能执行命令（旧版 App 的小程序没有），ranges 是能按段读文件（下载、播放视频用），
+//!   device 是这台 Mac 的编号（硬件 UUID 的哈希，见 device_id），服务器靠它认出同一台 Mac。
+//! 断了隔几秒重连；令牌作废了（4401）隔几分钟再试；App 退出时跟着退出（OSA_PARENT_PID），退出前关掉 Bot 的 Chrome。
+//!
+//! 环境变量：OSA_LINK_URL（wss://服务器/api/computer/link）、OSA_LINK_TOKEN、OSA_DATA_DIR。
 
 use super::base::{Computer, ComputerError, R};
 use super::host::{Host, Place};

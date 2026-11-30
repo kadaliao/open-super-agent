@@ -1,16 +1,14 @@
-"""把看板接进对话（第二波，只有 Rust 版有，见 docs/plans/tasks-board.md“第二波：把看板接进对话”）：
+"""把看板接进对话（第二波，见 docs/plans/tasks-board.md“第二波：把看板接进对话”）：
 派任务时归卡（need / need_id / project）、从看板开始的卡、状态里的看板和 update_need、任务的公开字段 need、
 消息以卡片编号开头交给任务、任务状态变了卡片跟着变（等别的卡的卡自动开始）、项目的简介和目录、项目记忆、counts。"""
 import json
 import threading
 import time
 
-import pytest
 
-from conftest import IMPL, idle, until
+from conftest import idle, until
 from fakellm_http import Call
 
-pytestmark = pytest.mark.skipif(IMPL != "rust", reason="看板只做在 Rust 版")
 
 
 def card(srv, nid: int) -> dict:

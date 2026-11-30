@@ -1,4 +1,9 @@
-//! 盯一个 GitHub 仓库的动态：新版本、新标签、新提交、新 issue、新 PR。对应 osa/sources/github_repo.py（说明见那里）。
+//! 盯一个 GitHub 仓库的动态：新版本、新标签、新提交、新 issue、新 PR。
+//!
+//! webhook.rs 里的 github 要有仓库的管理权限才能配；这个隔一段时间调一次 GitHub 的接口去看，别人的项目也能盯。
+//! 不填 token 时 GitHub 每个 IP 每小时只让调 60 次（同一台机器上别的程序也算在里面），所以默认一小时看一次、最快 15 分钟；
+//! 填了 token 是每小时 5000 次，私有仓库也能看。
+//! state 记看到过的 id（release 的 id、标签名、提交的 sha、issue / PR 的编号），盯的东西换了就重新记下现状。
 
 use super::util::{self, FetchErr, oneline, short};
 use crate::py;

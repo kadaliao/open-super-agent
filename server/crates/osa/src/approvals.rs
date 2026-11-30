@@ -1,4 +1,18 @@
-//! 写操作前的人工确认，以及确认规则。对应 osa/approvals.py（规则的写法见那里的说明）。
+//! 写操作前的人工确认，以及确认规则。
+//!
+//! 判断顺序：命中“先问我”规则 → 要确认；否则命中“自动允许”规则 → 直接执行；否则按应用的默认策略。
+//! 规则写工具全名（可以用通配符，filesystem__*），或者“工具:参数”（computer_shell:git *、filesystem__write_file:/data/workspace/*）：
+//! 冒号后面和工具的主参数比——终端是命令（cmd），其他工具是 schema 里排第一个、值是文字的参数（subject）。以“ *”结尾的也认前缀本身
+//! （computer_shell:git * 也管单独一个 git）。
+//! 电脑工具也按规则走（见 computer/tools.rs）：本机电脑默认上传文件、写文件、提交（browser_submit）都先问，终端每条命令都问，
+//! 只有带命令前缀的“自动允许”规则（computer_shell:git *）放行，而且命令里有 ; & | ` $ ( ) < > 换行这类连接、替换、重定向的
+//! 不算命中（不然 git status; rm -rf ~ 也混得过去）；Docker、Instabox 的电脑默认不问，靠 Worker 自己用 ask_approval。
+//! 确认卡片上同意时选作用域（resolve 的 scope）：once 只这一次；task 这个任务里同一个工具不再问，任务结束（做完、失败、取消）清掉；
+//! minutes:N 接下来 N 分钟不再问；always 生成一条“自动允许”规则（终端是“总是允许这个命令前缀”，默认是命令的第一个词）。
+//! task、minutes 只记在内存里（grants），服务重启就没了。once=True 的卡片（新建、修改、删除 Bot，Worker 的 ask_approval）只能一次一次地允许。
+//! 后台任务（定时、webhook 触发的）的卡片超时按拒绝处理；对话里派的任务一直等用户。
+//! 卡片总是出现在 Bot 的私聊里；群聊里派的任务，群里只显示一条提示（origin_chat_id 是任务所在的对话）。
+//! 讨论串里派的任务：origin_chat_id 是讨论串所在的私聊或群聊，origin_thread 是讨论串（前端在讨论串里也显示卡片）。
 
 use crate::db::{self, RowExt};
 use crate::task::Task;

@@ -8,7 +8,7 @@ An open-source alternative to [Grok Bot](https://x.ai/bot). Bring your own model
 
 [![CI](https://github.com/kadaliao/open-super-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/kadaliao/open-super-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![Rust](https://img.shields.io/badge/rust-stable-b7410e)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
 [简体中文](README.md) · English
@@ -120,12 +120,13 @@ See [Deploy with Docker Compose](docs/docker.md) (Chinese) for automatic HTTPS, 
 <details>
 <summary>Run without Docker</summary>
 
-You need Python ≥ 3.11 with [uv](https://docs.astral.sh/uv/) and Node ≥ 20 (plus Docker for the local Docker computer; not needed with Instabox or this computer):
+You need [Rust](https://rustup.rs) (stable) and Node ≥ 20, plus [uv](https://docs.astral.sh/uv/) for `uvx` apps (and Docker for the local Docker computer; not needed with Instabox or this computer):
 
 ```bash
 export DEEPSEEK_API_KEY=sk-...              # optional, you can also add it in Settings → Models; see .env.example
 (cd web && npm ci && npm run build)
-uv run uvicorn osa.server:app --port 8765   # open http://127.0.0.1:8765
+(cd server && cargo build --release)        # build the server, takes a few minutes the first time
+server/target/release/osa-server --port 8765   # run from the repo root, open http://127.0.0.1:8765
 ```
 
 </details>

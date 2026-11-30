@@ -1,4 +1,4 @@
-//! 内置的网页工具：web_search、fetch_url、search_posts。注册在 builtin.rs。对应 osa/tools.py。
+//! 内置的网页工具：web_search、fetch_url、search_posts。注册在 builtin.rs。
 //! 用哪家搜索、哪家读网页按配方来（websearch.rs）；这里管安全检查（内网地址、不用的网站）和直接抓网页。
 
 use crate::registry::{Call, Out};

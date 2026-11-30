@@ -1,6 +1,5 @@
-# open-super-agent 服务镜像（Rust 版）：服务本身是一个 Rust 程序（osa-server），另带 osa-relay（手机推送中转）。
-# 和 Dockerfile（Python 版）对外一样：端口 8765、数据目录、config.yaml、应用要用的 Node（npx）和 uv（uvx）都照旧。
-# 镜像里还留着 Python：run_code 的沙箱、uvx 装的应用、电脑里的浏览器控制脚本要用它；服务本身不靠它。
+# open-super-agent 服务镜像：服务本身是一个 Rust 程序（osa-server），另带 osa-relay（手机推送中转）。
+# 镜像里带着应用要用的 Node（npx）、uv（uvx）和 Python：run_code 的沙箱、uvx 装的应用、电脑里的浏览器控制脚本要用它；服务本身不靠它。
 #
 #   docker build -f Dockerfile.rust -t open-super-agent:rust .
 #   # 在 Linux 上把接口测试（contract/）跑一遍，CI 里跑的就是这两句：
@@ -55,21 +54,18 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && if [ -n "$PYPI_INDEX" ]; then mkdir -p /etc/uv && printf '[[index]]\nurl = "%s"\ndefault = true\n' "$PYPI_INDEX" > /etc/uv/uv.toml; fi
 WORKDIR /app
 
-# ---------- 在 Linux 上跑接口测试（Rust 版）----------
-# 新功能只做在 Rust 版里，接口测试也只跑它；Python 版由 tests/ 测（CI 的 backend 任务）
+# ---------- 在 Linux 上跑接口测试 ----------
 FROM base AS test
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 COPY config.yaml ./
 COPY osa/ osa/
-COPY tests/ tests/
 COPY contract/ contract/
 COPY --from=web /src/osa/static/dist osa/static/dist
 COPY --from=build /out/ server/target/debug/
 # 文档的测试（contract/test_docs.py）要这个程序，没有就整个文件跳过
 COPY --from=oad /usr/local/bin/open-agent-docs /usr/local/bin/
-ENV OSA_IMPL=rust
 # 测试在 docker run 里跑，不在构建时跑：构建的环境里建不了沙箱要的命名空间，run_code 那几项会全挂。
 # 写成一条命令：退出码就是测试的结果，CI 靠它判断过没过
 CMD ["uv", "run", "pytest", "contract", "-q", "-p", "no:cacheprovider"]
@@ -83,5 +79,5 @@ COPY --from=oad /usr/local/bin/open-agent-docs /usr/local/bin/
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8765/manifest.json -o /dev/null || exit 1
-# 反向代理转发来的真实 IP：FORWARDED_ALLOW_IPS=* 时信任 X-Forwarded-For（compose 里设好了，和 Python 版一样）
+# 反向代理转发来的真实 IP：FORWARDED_ALLOW_IPS=* 时信任 X-Forwarded-For（compose 里设好了）
 CMD ["osa-server", "--host", "0.0.0.0", "--port", "8765"]

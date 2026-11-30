@@ -1,6 +1,11 @@
-//! 资料库：Bot 生成的页面（Pages）、小应用的数据、置顶的文件。对应 osa/library.py（说明见那里）。
+//! 资料库：Bot 生成的页面（Pages）、小应用的数据、置顶的文件。
 //!
 //! 电脑里的文件（列目录、上传、删除）：接口在 computer/api.rs，这里是对电脑的几步（list_dir / put_file / stat_many / remove）。
+//!
+//! 页面存在数据库里，格式是 markdown 或 html。分享就是生成一个不可猜的链接 /s/<token>，取消分享后链接失效。
+//! html 页面只通过带 CSP 的 /raw 地址在沙箱 iframe 里显示：脚本可以跑，但拿不到这个站点的任何数据，也连不上接口。
+//! 带清单 app 的 html 页面是小应用（见 applets.rs）：页面里能通过 postMessage 调清单里允许的工具、读写自己的数据（page_data 表）。
+//! 文件直接读写电脑里的目录（Computer.ls / stat_paths / rm / read_bytes / write_bytes），Docker 和 Instabox 要先开机。
 
 use crate::db::{self, RowExt};
 use crate::registry::{Call, Out};

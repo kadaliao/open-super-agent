@@ -1,11 +1,10 @@
-"""推送中转（osa.relay / osa-relay）：单独的进程。登记、改、删地址；推送的验签名、格式检查。
+"""推送中转（osa-relay）：单独的进程。登记、改、删地址；推送的验签名、格式检查。
 没配苹果推送密钥，签名对、格式对的推送会走到“转给苹果”这一步，回 502 apns key not configured。"""
 import base64
 import json
 import os
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -16,7 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
-from conftest import IMPL, ROOT
+from conftest import ROOT
 
 ORIGIN = "https://relay.test"
 TOKEN = "ab" * 32
@@ -39,17 +38,14 @@ def vapid(key, aud: str = ORIGIN, exp: float | None = None, sub: str = "mailto:t
 
 @pytest.fixture(scope="module")
 def relay():
-    tmp = Path(tempfile.mkdtemp(prefix=f"osa-relay-{IMPL}-"))
+    tmp = Path(tempfile.mkdtemp(prefix="osa-relay-"))
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
     env = {k: v for k, v in os.environ.items() if not k.startswith("APNS_")}
     env |= {"OSA_RELAY_ORIGIN": ORIGIN, "OSA_RELAY_DB": str(tmp / "relay.db"), "NO_PROXY": "*", "no_proxy": "*"}
-    if IMPL == "rust":
-        cmd = [os.environ.get("OSA_RELAY_BIN", str(ROOT / "server" / "target" / "debug" / "osa-relay")), "--host", "127.0.0.1", "--port", str(port)]
-    else:
-        cmd = [sys.executable, "-m", "uvicorn", "osa.relay:app", "--host", "127.0.0.1", "--port", str(port), "--no-access-log"]
+    cmd = [os.environ.get("OSA_RELAY_BIN", str(ROOT / "server" / "target" / "debug" / "osa-relay")), "--host", "127.0.0.1", "--port", str(port)]
     log = open(tmp / "relay.log", "w")
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     c = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10, trust_env=False)

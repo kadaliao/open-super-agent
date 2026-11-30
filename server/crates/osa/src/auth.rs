@@ -1,5 +1,12 @@
-//! 登录鉴权。设置了环境变量 OSA_PASSWORD 才生效。cookie 的格式、签名和 Python 版一样，换版本不用重新登录。
-//! 对应 osa/auth.py（规则见那里的说明）。
+//! 登录鉴权。设置了环境变量 OSA_PASSWORD 才生效。cookie 的格式、签名不要改，改了升级后所有人要重新登录。
+//!
+//! 不管开没开登录，别的网站发来的 WebSocket 和写请求都拒绝（浏览器会带上它的 Origin）；没开登录时还只认本机、IP、
+//! Tailscale 这类地址，免得别人把自己的域名解析到 127.0.0.1，借你的浏览器读写本机的服务（DNS rebinding）。
+//!
+//! 登录后发一个 HttpOnly cookie：<过期时间>.<签名>。签名密钥由 data/session.key 和密码一起派生，
+//! 改密码或删掉 session.key 后，所有设备都要重新登录。
+//! 不用登录就能访问的：登录页、分享页（/s/、/skill/、/template/ 和 /api/shared/）、webhook（有自己的 token）、前端静态文件、
+//! 给视频服务取参考素材的限时地址（/pub/media/，自己验签名，见 generation.public_link）。
 
 use crate::web::{ApiError, Res};
 use crate::{config, i18n, py, util};

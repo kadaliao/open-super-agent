@@ -1,4 +1,9 @@
-//! 价格到线：A 股、港股、美股（腾讯行情）、加密货币（CoinGecko）、外汇（open.er-api.com）。对应 osa/sources/market.py。
+//! 价格到线：A 股、港股、美股（腾讯行情）、加密货币（CoinGecko）、外汇（open.er-api.com）。
+//!
+//! 行情都用免费、不用 key 的接口：股票用腾讯行情（qt.gtimg.cn，A 股、港股、美股都有），加密货币用 CoinGecko，
+//! 外汇用 open.er-api.com（一天只更新一次，所以外汇的涨跌幅是和上一次更新比）。
+//! 到线只报一次：从“没到”变成“到了”才报；价格回到线的另一边（多留 0.5% 的余量，免得在线附近来回报）以后再到线才再报。
+//! 涨跌幅一天只报一次。
 
 use super::util;
 use crate::py;

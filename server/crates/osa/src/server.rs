@@ -1,4 +1,4 @@
-//! 接口、WebSocket、广播、前端静态文件、启动和停止。对应 osa/server.py。
+//! 接口、WebSocket、广播、前端静态文件、启动和停止。
 
 use crate::web::{ApiError, Body, Q, Res, int, ok, qi, todo};
 use crate::{

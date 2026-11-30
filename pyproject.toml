@@ -1,35 +1,25 @@
+# 服务是 Rust 写的（server/），这里只有接口测试（contract/）要用的 Python 依赖。
+# 版本号也在这里：服务从这个文件读，显示在 设置 → 备份与迁移，写进备份文件
 [project]
 name = "open-super-agent"
 version = "0.29.4"
 description = "Self-hosted super agent: Router + parallel Workers + Watchdog (inspired by DeepSeek Super-agent)"
 requires-python = ">=3.11"
-dependencies = [
-    "fastapi",
-    "uvicorn[standard]",
-    "openai",
-    "pyyaml",
-    "httpx",
-    "mcp>=2.3.0",
-    "websockets>=17.4",
-    "cryptography",
-]
+dependencies = []
 
 [tool.uv]
 package = false
 
 [dependency-groups]
 dev = [
+    "cryptography",
+    "httpx",
+    "mcp>=2.3.0",
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1.post1",
-]
-# 手机 App 的推送中转（osa/relay.py）连苹果要 HTTP/2；只在跑中转的机器上装：uv sync --group relay
-relay = [
-    "h2>=4",
+    "pyyaml",
+    "websockets>=17.4",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-asyncio_mode = "auto"
-# 所有测试共用一个事件循环：Router、群聊的锁是常驻的，换循环会出错
-asyncio_default_fixture_loop_scope = "session"
-asyncio_default_test_loop_scope = "session"
+testpaths = ["contract"]
+filterwarnings = ["ignore::DeprecationWarning"]

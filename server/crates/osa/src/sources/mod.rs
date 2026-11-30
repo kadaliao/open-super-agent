@@ -1,7 +1,15 @@
-//! 内置的事件来源（registry::Source）。对应 osa/sources/（写一个新来源的说明见那里的 __init__.py）。
+//! 内置的事件来源（registry::Source）。
 //!
-//! 写死的信息（标题、说明、参数、场景、示例）从 Python 版导出在 assets/sources.json（server/scripts/dump_routines.py），
+//! 写死的信息（标题、说明、参数、场景、示例）在 assets/sources.json（直接改），
 //! 这里只写逻辑：check / parse / match / summary / validate。
+//!
+//! 每个模块用 sources() 返回自己的来源，register() 里的顺序就是目录里显示的顺序。
+//! 写一个新来源：
+//! - 文字（title、description、字段的 label / help / placeholder、场景）写中文，英文写进 osa/locales/en.json；
+//!   场景里的 prompt 是给 Bot 的要求，也要翻（英文界面装的是英文的）。
+//! - 联网用 util.rs 的 get()：只抓公网地址（和 fetch_url 一样挡内网）、限大小、自己跟跳转。
+//! - poll 的 check 第一次（还没有 state）通常只记下现状；state 要能存成 JSON、别太大（几十 KB 以内）。
+//! - 事件的 text 是给 Bot 看的，写清楚发生了什么、有链接给链接；太长的截断。
 
 pub mod calendar;
 pub mod earthquake;
@@ -48,7 +56,7 @@ pub fn base(id: &str) -> Source {
 }
 
 pub fn register(ctx: &Context) {
-    // 顺序和 Python 版一样（sources/__init__.py 的 ORDER）
+    // 顺序就是目录里显示的顺序
     let mut all: Vec<Source> = vec![];
     all.extend(webhook::sources());
     all.extend(feeds::sources());

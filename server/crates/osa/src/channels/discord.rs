@@ -1,5 +1,15 @@
-//! Discord：Gateway 长连接收私信。对应 osa/channels/discord.py（协议说明见那里）。
+//! Discord：Gateway 长连接收私信。
 //! OSA_DISCORD_API 可以换成假的服务器（测试用）。
+//!
+//! - 在 Developer Portal 建一个应用，拿到 Bot token 就能连。Discord 只让和机器人在同一个服务器里的人私信它，
+//!   所以配对前先用邀请链接把机器人加到你自己的服务器（setup_link），再私信它配对码。
+//! - Gateway（v10，JSON）：收到 Hello 后按 heartbeat_interval 发心跳（第一次随机延后）；Identify 只要 DIRECT_MESSAGES 意图，
+//!   私信的内容不需要特权意图。READY 里记下 session_id 和 resume_gateway_url，断线后 Resume 接着收；
+//!   op 7 要求重连，op 9 的 d=false 要重新 Identify。关闭码 4004、4010–4014 说明 token 或意图有问题，不再重连。
+//! - 只处理私信（没有 guild_id）。peer 是私信频道的 id，回复就发到这个频道。
+//! - 确认卡片是 embed + 按钮（custom_id=ap:<确认请求 id>:<动作>）。点按钮收到 INTERACTION_CREATE，3 秒内回一条只有自己看得见的提示，
+//!   卡片之后用 PATCH 改成结果。
+//! - 服务器在国内连不上 Discord，要设置 HTTPS_PROXY（HTTP 和 Gateway 连接都走它）。
 
 use super::{Card, Chan, Platform, err_name, fmt};
 use crate::i18n::Later;

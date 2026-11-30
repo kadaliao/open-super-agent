@@ -1,4 +1,15 @@
-//! 任务过程：后台任务每一步想了什么、调了什么工具、拿到了什么。边做边推给前端，做完存着。对应 osa/tasklog.py。
+//! 任务过程：后台任务每一步想了什么、调了什么工具、拿到了什么。边做边推给前端，做完存着。
+//!
+//! 一步是 task_steps 里的一行：
+//! - kind：think 模型的思考；text 正在写的文字（写完变成 say 或 answer）；say 调工具之前说的话；
+//!   tool 一次工具调用（detail 是参数，body 是工具返回）；answer 写出的结果（Heavy 模式里各个研究员的草稿也是）；
+//!   note 过程提示（步数用完、开始汇总、失败、取消）
+//! - worker：Heavy 模式里是哪个研究员（h0、h1……），汇总是 review；普通任务为空
+//! - status：running / waiting（等你确认）/ done / error / rejected / cancelled / interrupted（服务重启时还没做完）
+//!
+//! 开始、结束、标题和状态变化时写数据库；流式输出的文字只在内存里（LIVE）并推给前端，写完才存。
+//! 接口返回时用 LIVE 盖掉数据库里的旧值，任务做到一半才打开也能看到前面的内容。
+//! 流式文字最多每 0.3 秒推一次，带上这段从第几个字开始（at），前端据此去重。
 
 use crate::db::{self, RowExt};
 use crate::task::Task;
@@ -147,7 +158,7 @@ impl Log {
                 let at = s.sent;
                 s.sent = s.body.len();
                 s.t = now;
-                // at 是字数（和 Python 版一样按字符算）
+                // at 是字数（按字符算，不是字节）
                 Some(json!({"id": s.id, "at": s.body[..at].chars().count(), "append": s.body[at..]}))
             } else {
                 None

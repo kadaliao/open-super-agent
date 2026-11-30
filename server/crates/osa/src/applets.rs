@@ -1,4 +1,22 @@
-//! 小应用：Bot 做出来的可交互界面（资料库里带清单 app 的 html 页面）。对应 osa/applets.py（说明见那里）。
+//! 小应用：Bot 做出来的可交互界面（资料库里带清单 app 的 html 页面）。
+//!
+//! 小应用就是资料库里一个 html 页面（library.rs 的 pages 表），多了一份清单 app：
+//! - tools：界面里能调用的工具（内置的 web_search / fetch_url，连接了的应用的 MCP 工具）
+//! - chat：界面能不能替用户给 Bot 发消息
+//! 另外每个小应用有一份自己的数据（page_data 表，键值对）：界面里填的、Bot 用 page_data 工具写的都在这里，两边都能读。
+//!
+//! 安全边界和普通 html 页面一样：页面在带 CSP 的沙箱 iframe 里跑，没有同源权限、connect-src 'none'，
+//! 只能通过 postMessage 和外面的网页说话。网页（web/src/applet.ts）只认来自那个 iframe 的消息、只替它做清单里允许的事，
+//! 再调服务器的接口（/api/pages/<id>/call、/data、/say）。工具调用照旧走确认规则：要确认的会在 Bot 的私聊里弹卡片。
+//! 分享出去的页面（/s/<token>）没有宿主，SDK 的调用都会失败，数据接口要登录才能用。
+//!
+//! 页面里的 SDK（window.osa）由服务器在返回原文时内联进去（inject），Bot 写页面时只管调用：
+//!   osa.call(tool, args)           调工具，返回文字
+//!   osa.send(text)                 替用户给 Bot 发一条消息（清单里 chat: true 才行）
+//!   osa.store.get(key) / .all()    读这个小应用的数据
+//!   osa.store.set(key, value) / .remove(key)
+//!   osa.on('data', fn)             数据被 Bot 或别的窗口改了
+//!   osa.resize(height)             一般不用：高度会自动跟着内容变
 
 use crate::registry::{self, APPLET, Call, Out};
 use crate::{bots, mcpapps, providers, py, router, server};
@@ -151,7 +169,7 @@ pub fn send(bot_id: Option<i64>, text: &str, origin: Value) -> Result<(), (u16, 
     Ok(())
 }
 
-/// 小应用、应用的界面替用户发的消息（Python 版 server._applet_say）
+/// 小应用、应用的界面替用户发的消息
 async fn handle(chat: Value, text: String, applet: Value) {
     let cid = chat["id"].as_i64().unwrap_or(0);
     let bot = bots::ids_of(&chat).first().copied().unwrap_or(0);

@@ -1,5 +1,17 @@
-//! 钉钉：企业内部应用的机器人 + Stream 模式收消息。对应 osa/channels/dingtalk.py（协议说明见那里）。
+//! 钉钉：企业内部应用的机器人 + Stream 模式收消息。
 //! 确认请求是一条 markdown，“按钮”是 dtmd:// 链接，点一下就替用户发出“允许一次 #12”。OSA_DINGTALK_API 可以换成假的服务器。
+//!
+//! - 长连接照官方 SDK（dingtalk-stream）：用 AppKey / AppSecret 换一个 wss 地址和 ticket，连上后收发 JSON 帧
+//!   {specVersion, type, headers:{messageId, topic, ...}, data:"JSON 字符串"}，每一帧都要带着 messageId 回包。
+//!   · type=SYSTEM：topic=ping 把 data 原样回去；topic=disconnect 是服务端要断开，断了重连就行。
+//!   · type=CALLBACK，topic=/v1.0/im/bot/messages/get：机器人收到的消息。
+//! - 只要单聊（conversationType=1）。senderStaffId 是用户在企业里的 userId，主动发消息要用它。
+//! - 发：消息里带的 sessionWebhook 没过期就用它回（不需要额外权限）；过期了（比如任务做完才发结果）用 OpenAPI 的
+//!   oToMessages/batchSend（要开通“企业内机器人发送消息”权限）。都发 markdown。
+//! - 钉钉的卡片要么按钮只能跳链接，要么得先在卡片平台建模板，所以确认请求是一条 markdown：“按钮”是 dtmd:// 链接，
+//!   点一下就替用户发出“允许一次 #12”这样一句话，由 Channel.inbound 当成按按钮处理；也可以直接打字。
+//!   处理完发一条结果，不改原来那条。
+//! - 语音消息带着钉钉转好的文字（content.recognition），当文字收。
 
 use super::{Card, Chan, Platform, err_name, fmt, reply_hints, word_command};
 use crate::i18n::Later;

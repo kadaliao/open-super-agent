@@ -329,23 +329,6 @@ def test_docker_look_and_vnc(pcsrv, fake):
         v.close()
 
 
-@pytest.mark.skip(reason="停用：新功能只做在 Rust 版，两个版本的提示词和工具不再一样，见 contract/test_parity.py 开头")
-def test_docker_parity(box):
-    """开着电脑时两个版本发给模型的请求也逐字一样（Worker 的电脑说明、Router 的能力清单、电脑工具的 schema）。"""
-    import test_parity
-    if not os.path.exists(test_parity.RUST_BIN):
-        pytest.skip("没有构建 Rust 版")
-
-    def scenario(srv, llm, ws):
-        a = srv.make_bot("PcParity")
-        llm.script("router:PcParity", Call("dispatch", {"goal": "看看电脑"}), "好")
-        llm.script("worker", Call("computer_shell", {"cmd": "echo same"}), "完成")
-        ws.say(a["chat_id"], "看看电脑")
-        until(lambda: srv.find(a["chat_id"], kind="result"), 60, "任务结果")
-    test_parity.compare(scenario, env={"OSA_COMPUTER_SOCKET": box.path},
-                        config={"computer": {"enabled": True, "backend": "local", "parallel": 2}})
-
-
 # ---------- Instabox（假的 API） ----------
 class FakeInstabox:
     def __init__(self):

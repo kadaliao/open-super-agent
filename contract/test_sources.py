@@ -1,5 +1,5 @@
 """要联网看的事件来源：日历（ICS）、文件夹、收邮件（IMAP）。本机起假的日历网站和假的 IMAP 服务器（TLS，测试自己签的证书），
-两个版本跑同一套。天气、地震、价格的接口地址是写死的公网地址，只有单元测试（Python 的 tests/test_source_*.py，Rust 的 sources/*.rs）。"""
+天气、地震、价格的接口地址是写死的公网地址，只有单元测试（sources/*.rs）。"""
 import datetime as dt
 import socketserver
 import ssl
@@ -161,7 +161,7 @@ def test_mail_imap(env, fake):
     until(lambda: srv.find(b["chat_id"], kind="result"), what="结果")
     goal = fake.bodies("worker")[0]["messages"][1]["content"]
     assert "张三 来信：新的报价单" in goal and "发件人：张三 <zhang@example.com>" in goal and "第 2 封信的正文" in goal, goal
-    # 授权码错了：照 Python 版的说法报
+    # 授权码错了
     srv.put(f"/api/routines/{r['id']}", {"trigger": {"kind": "event", "source": "mail", "params": {
         "provider": "custom", "user": "me@example.com", "password": "wrong", "host": "127.0.0.1", "port": port}}})
     out = srv.post(f"/api/routines/{r['id']}/check")

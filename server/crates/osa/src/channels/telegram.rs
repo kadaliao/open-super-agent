@@ -1,5 +1,10 @@
-//! Telegram：Bot API 的长轮询（getUpdates）收消息。对应 osa/channels/telegram.py（说明见那里）。
+//! Telegram：Bot API 的长轮询（getUpdates）收消息。
 //! OSA_TELEGRAM_API 可以换成假的服务器（测试用）。
+//!
+//! - 在 @BotFather 里 /newbot 拿到 token 就能连。配对用深链接 t.me/<机器人>?start=<配对码>，点开按“开始”就发过来了。
+//! - 只处理私聊。确认卡片是带内联按钮的消息，按钮数据是 ap:<确认请求 id>:<动作>（不超过 64 字节）。
+//! - 消息按 Telegram 的 HTML 格式发；解析失败（400）就退回纯文本再发一次。
+//! - 服务器连不上 Telegram 时，设置 HTTPS_PROXY 环境变量。
 
 use super::{Card, Chan, Platform, err_name, fmt};
 use crate::i18n::Later;

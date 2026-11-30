@@ -1,5 +1,5 @@
-//! Open Super Agent 的服务端（Rust 版）。模块和 osa/*.py 一一对应，名字不变；对外的接口、WebSocket 消息、
-//! 数据库表结构和 Python 版一样（见 docs/plans/rust-rewrite.md）。
+//! Open Super Agent 的服务端。各模块做什么见 docs/architecture.md 的“代码目录”，规则和约定写在各模块开头。
+//! 语言包、应用清单、技能、模板、配方这些数据在仓库的 osa/ 下面，编译时编进来。
 
 pub mod config;
 pub mod db;
@@ -70,7 +70,7 @@ pub mod watchdog;
 pub mod websearch;
 pub mod worker;
 
-/// 各模块自己的表（Python 版在 import 时建）
+/// 各模块自己的表
 pub fn modules_migrate() {
     computer::migrate();
     events::migrate();

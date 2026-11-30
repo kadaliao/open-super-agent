@@ -8,7 +8,7 @@ import { describe, STATUS, when } from './Routines'
 import { ROLE_NAMES } from './ModelSettings'
 import PageHead from './PageHead'
 
-// 观测：Bot 们花了多少、做了多少、快不快、哪里出了问题。数据见 osa/observe.py
+// 观测：Bot 们花了多少、做了多少、快不快、哪里出了问题。数据见 server 的 observe.rs
 type Range = 'today' | '7d' | '30d' | 'all'
 type Metric = 'cost' | 'tokens' | 'tasks' | 'calls'
 type Cell = { cost: number; tokens: number; calls: number; tasks: number }

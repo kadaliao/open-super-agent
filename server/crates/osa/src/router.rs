@@ -1,5 +1,5 @@
 //! Router：常驻会话，负责和用户对话、派发任务。自己不执行工具（对应 DeepSeek 设计里 Router 无 shell）。
-//! 一个 Bot 一个 Router，既在私聊里说话，也在它所在的群聊里说话。对应 osa/router.py。
+//! 一个 Bot 一个 Router，既在私聊里说话，也在它所在的群聊里说话。
 
 use crate::computer::tools as ctools;
 use crate::dm::{self, Turn};
@@ -105,7 +105,7 @@ pub struct Router {
     lock: tokio::sync::Mutex<()>,
 }
 
-/// 一轮里的状态（Python 版放在 self 上；一个 Bot 一次只说一轮，这里单独传）
+/// 一轮里的状态（一个 Bot 一次只说一轮）
 pub struct Ctx {
     pub chat: Value,
     pub turn: Turn,

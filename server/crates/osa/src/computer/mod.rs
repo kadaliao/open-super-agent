@@ -1,4 +1,4 @@
-//! 所有 Bot 共用一台电脑，几个任务可以同时用，各自一个浏览器窗口（见 base.rs）。对应 osa/computer/__init__.py。
+//! 所有 Bot 共用一台电脑，几个任务可以同时用，各自一个浏览器窗口（见 base.rs）。
 //!
 //! 后端由 config.yaml 的 computer.backend 决定（设置里也能换）：host（这台 Mac 的 Chrome，第 2 步 B）/ local（Docker 沙盒）/
 //! instabox（云电脑）；auto 是桌面 App 里用 host，否则有 Instabox 的 API key 用 Instabox、没有用 Docker。

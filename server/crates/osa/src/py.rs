@@ -1,5 +1,5 @@
 //! 照着 Python 的行为写的小工具：真假值、json.dumps 的格式、time.time()、按字符截断。
-//! 存进数据库、写进提示词的 JSON 要和 Python 版逐字一样（", " 和 ": "），换回 Python 版、模型服务的缓存都靠它。
+//! 存进数据库、写进提示词的 JSON 保持这种写法（", " 和 ": "）：以前的数据是这样存的，模型服务的前缀缓存也靠它。
 
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -1,4 +1,10 @@
-//! 链接卡片：服务器去取网页的标题、摘要、配图、站点名和图标，前端画成书签卡片。对应 osa/unfurl.py（说明见那里）。
+//! 链接卡片：服务器去取网页的标题、摘要、配图、站点名和图标，前端画成书签卡片。
+//!
+//! - 和 fetch_url 一样先过 tools.blocked：不抓本机和内网地址，每一跳跳转都查。超时 8 秒，最多读 512 KB，只看 HTML。
+//! - 解析 og:*、twitter:*、<title>、<meta name=description>、<link rel=icon>。没有标题的不算成功，前端退回普通链接。
+//! - 结果缓存在 unfurls 表：成功的留 7 天，失败的留 1 小时。同一个地址同时有几个请求时只抓一次。
+//! - YouTube、B 站、X 的播放器和推文由前端直接嵌入（见 web/src/components/Embeds.tsx），这里只给 B 站封面、YouTube 标题这类信息。
+//! - 短链接（b23.tv、t.co……）跳到视频或推文页时不再往下抓，回 {"embed": 落地地址}，前端按那个地址显示播放器或推文。
 
 use crate::db::{self, RowExt};
 use crate::py;

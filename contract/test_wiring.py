@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from conftest import IMPL, Server
+from conftest import Server
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 
@@ -142,9 +142,8 @@ def test_video_and_ranges_not_compressed(srv):
     assert full.headers["accept-ranges"] == "bytes"
     part = srv.http.get(f"/api/media/{mid}", headers={"Range": "bytes=10-19", "accept-encoding": "gzip, br"})
     assert part.status_code == 206 and part.content == video[10:20]
-    if IMPL == "rust":   # Rust 版顺手加的：接口的 JSON 照样压缩（Python 版不压）
-        big = srv.http.get("/api/bootstrap", headers={"accept-encoding": "gzip"})
-        assert big.headers.get("content-encoding") == "gzip"
+    big = srv.http.get("/api/bootstrap", headers={"accept-encoding": "gzip"})   # 接口的 JSON 照样压缩
+    assert big.headers.get("content-encoding") == "gzip"
 
 
 def test_pub_media_link_signature(srv):

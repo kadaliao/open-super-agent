@@ -1,5 +1,5 @@
-"""应用市场随项目发布的清单（osa/catalog/apps/*.yaml）编进 Rust 版：生成 server/crates/osa/src/catalog/files.rs。
-加了、删了清单要重新跑一次：uv run python server/scripts/dump_catalog.py（改清单内容不用）。"""
+"""应用市场随项目发布的清单（osa/catalog/apps/*.yaml）编进程序：生成 server/crates/osa/src/catalog/files.rs。
+加了、删了清单要重新跑一次：python3 server/scripts/dump_catalog.py（改清单内容不用）。"""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]

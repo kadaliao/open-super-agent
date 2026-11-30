@@ -1,5 +1,17 @@
-//! 企业微信：智能机器人的长连接（API 模式选“长连接”）。对应 osa/channels/wecom.py（协议说明见那里）。
+//! 企业微信：智能机器人的长连接（API 模式选“长连接”）。
 //! OSA_WECOM_WS 可以换成假的服务器（测试用）。
+//!
+//! - 协议照官方 SDK（@wecom/aibot-node-sdk、wecom-aibot-sdk）和文档：连上 wss://openws.work.weixin.qq.com 后发
+//!   aibot_subscribe（Bot ID + Secret）认证，每 30 秒发一次 ping；帧都是 JSON {cmd, headers:{req_id}, body}，
+//!   我们发的每一帧都有一个带同样 req_id、写着 errcode 的回执。
+//!   同一个机器人只能有一处连着：别处连上后，这边会收到 disconnected_event 然后被断开。
+//! - 收：aibot_msg_callback，只要单聊（chattype=single），发消息的人是 from.userid。
+//!   图片、文件、视频是加密的下载地址（5 分钟有效），用消息里各自的 aeskey 按 AES-256-CBC 解密；
+//!   文件名只在下载响应的 Content-Disposition 里。语音消息带着企业微信转好的文字。
+//! - 发：都用 aibot_send_msg 主动推送（用户先发过消息才能推；每个会话 30 条/分钟）。普通回复是 markdown；
+//!   确认请求是按钮交互卡片（button_interaction），按钮的 key 是 ap:<确认请求 id>:<动作>。点按钮收到 template_card_event，
+//!   5 秒内用 aibot_respond_update_msg（带着事件的 req_id）把卡片改成结果。在网页上处理的确认改不了卡片，发一条文字说明结果。
+//!   卡片不支持 markdown，详细内容太长时先单独发一条。
 
 use super::{Card, Chan, Platform, fmt, reply_hints};
 use crate::i18n::Later;

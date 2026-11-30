@@ -1,10 +1,17 @@
 //! 长期记忆：每个 Bot 自己记得的事，加上所有 Bot 共享的用户事实（bot_id 为空）。kind=work 是自动记的“做过的事”，
-//! kind=digest 是整理时写的每日摘要（共享，见 consolidate.rs）。对应 osa/memories.py。
+//! kind=digest 是整理时写的每日摘要（共享，见 consolidate.rs）。
 //!
 //! until（截止日，秒，那一天结束的时刻）过了的不再进任何提示词，下次整理时删掉；pinned（置顶）的不过期，整理时也不动。
 //!
 //! project_id 不为空的是项目记忆（bot_id 为空）：只有这个项目的任务的 Worker 读到，Router 在状态里看到当前对话里进行中的卡
 //! 所属项目的记忆。下面“共享的”（bot_id 为空）查询都要带 `project_id is null`。
+//!
+//! （memory.rs 管对话记录和用量；这里管跨对话长期保留的记忆。）
+//!
+//! - bot_id 为空：关于用户本人的少数基本事实（名字、时区、所在城市、语言……），所有 Bot 都知道。
+//! - bot_id 不为空：这个 Bot 自己的记忆，比如用户对它的要求和偏好、它的角色背景。
+//! - kind=work：任务完成时自动记一笔“做过的事”，每个 Bot 只留最近 KEEP_WORK 条。
+//! 记忆写进 Router 的系统提示词；Worker 也能看到用户事实和偏好（不含做过的事）。
 
 use crate::db::{self, RowExt};
 use crate::{memory, providers, py};
@@ -39,7 +46,6 @@ pub fn migrate() {
           created real, updated real);
          create index if not exists memories_bot on memories(bot_id, kind);",
     );
-    // osa/memories.py 的 insert 都写了列名，加列不影响 Python 版
     db::add_column("memories", "until", "real");
     db::add_column("memories", "pinned", "integer default 0");
     db::add_column("memories", "project_id", "integer");

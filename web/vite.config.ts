@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // 这一版界面的编号：所有产物的文件名（带内容哈希）合起来算个摘要，写进 index.html 的 <meta name="osa-build">。
-// 服务端读它告诉开着的页面服务器上现在是哪一版，页面的和它不一样就提示更新（osa/server.py 的 web_build、web/src/store.ts）。
+// 服务端读它告诉开着的页面服务器上现在是哪一版，页面的和它不一样就提示更新（server 的 server.rs 的 web_build、web/src/store.ts）。
 // 开发服务器里没有这个编号，不检查更新
 const buildId = (): Plugin => ({
   name: 'osa-build',

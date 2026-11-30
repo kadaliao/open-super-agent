@@ -1,7 +1,6 @@
-"""接口测试：只通过 HTTP、WebSocket 和数据库文件和服务打交道，同一套测试跑 Python 版和 Rust 版。
+"""接口测试：只通过 HTTP、WebSocket 和数据库文件和服务打交道。
 
-    uv run pytest contract                 # Python 版
-    OSA_IMPL=rust uv run pytest contract   # Rust 版（server/target/debug/osa-server，OSA_RUST_BIN 可以换）
+    (cd server && cargo build) && uv run pytest   # 测的是 server/target/debug/osa-server，OSA_RUST_BIN 可以换
 
 每个测试文件起一个服务进程：临时数据目录、临时 config.yaml，模型指向假模型（fakellm_http.py），
 应用里接一个假的 stdio 应用（fake_mcp.py）。测试各自建自己的 Bot，互不干扰。
@@ -26,7 +25,6 @@ from fakellm_http import FakeLLM
 
 ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
-IMPL = os.environ.get("OSA_IMPL", "python")
 RUST_BIN = os.environ.get("OSA_RUST_BIN", str(ROOT / "server" / "target" / "debug" / "osa-server"))
 
 
@@ -61,7 +59,7 @@ class Server:
     """一个跑着的服务进程。"""
 
     def __init__(self, llm: FakeLLM, env: dict | None = None, config: dict | None = None):
-        self.tmp = Path(tempfile.mkdtemp(prefix=f"osa-contract-{IMPL}-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="osa-contract-"))
         self.data = self.tmp / "data"
         self.data.mkdir()
         self.port = _free_port()
@@ -74,11 +72,8 @@ class Server:
               "no_proxy": "*", "TZ": "Asia/Shanghai",
               "OSA_DOCS": "off"}   # 文档（Open Agent Docs）只在 test_docs.py 里开：本机 PATH 上有 open-agent-docs 时也不自己起
         e |= env or {}
-        if IMPL == "rust":
-            cmd = [RUST_BIN, "--host", "127.0.0.1", "--port", str(self.port)]
-            e["OSA_ROOT"] = str(ROOT)
-        else:
-            cmd = [sys.executable, "-m", "uvicorn", "osa.server:app", "--host", "127.0.0.1", "--port", str(self.port)]
+        cmd = [RUST_BIN, "--host", "127.0.0.1", "--port", str(self.port)]
+        e["OSA_ROOT"] = str(ROOT)
         self._cmd, self._env = cmd, e   # restart() 用
         self.log = open(self.tmp / "server.log", "w")
         self.proc = subprocess.Popen(cmd, cwd=ROOT, env=e, stdout=self.log, stderr=subprocess.STDOUT)

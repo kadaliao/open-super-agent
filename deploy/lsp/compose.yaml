@@ -19,6 +19,7 @@ services:
     stop_grace_period: 40s
     build:
       context: src
+      dockerfile: Dockerfile.rust
     env_file: /opt/osa/env
     environment:
       TZ: Asia/Shanghai
@@ -95,10 +96,9 @@ services:
     env_file: /opt/osa/relay/env
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
-    command: ["python", "-m", "uvicorn", "osa.relay:app", "--host", "0.0.0.0", "--port", "8790", "--workers", "1",
-              "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    command: ["osa-relay", "--host", "0.0.0.0", "--port", "8790"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/healthz', timeout=4)"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8790/healthz"]
     ports: ["127.0.0.1:8790:8790"]
     volumes:
       - /opt/osa/relay:/opt/osa/relay

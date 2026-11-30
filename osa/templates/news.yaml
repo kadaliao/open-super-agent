@@ -1,4 +1,4 @@
-# 内置的 Bot 模板。格式见 osa/templates.py
+# 内置的 Bot 模板。格式见 docs/templates.md
 osa_template: 1
 name: 资讯助手
 description: 每天早上把你关心的领域的新闻整理成一份早报，存进资料库

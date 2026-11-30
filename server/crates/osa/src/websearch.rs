@@ -1,5 +1,26 @@
-//! 搜索网页（web_search）、读网页（fetch_url）、搜帖子（search_posts）：按“配方”调各家的接口。
-//! 对应 osa/websearch.py（配方的写法见那里的说明），默认配方 osa/websearch.yaml 编进二进制。
+//! 搜索网页（web_search）、读网页（fetch_url）、搜帖子（search_posts）：按“配方”调各家的接口。默认配方 osa/websearch.yaml 编进二进制。
+//!
+//! 默认配方在 osa/websearch.yaml，config.yaml 的 web.recipes 可以加、改（kind 和 name 都一样的替掉默认的）。
+//! 设置 → 搜索和读网页 里选用哪几家、排先后、填密钥和地址，存在 settings 表的 web 一行（密钥进保险库）。
+//! 没选过是“自动”：配好了的都用（模型服务里有对应的、该填的填了），按配方的顺序；auto: false 的要自己勾上才用。
+//! 按顺序试，前一家出错、被限流、没结果就换下一家；换过的写在结果末尾。
+//!
+//! 配方（一条管一家的一类）：
+//! - name、kind（search / fetch）、title、desc、link（去哪申请密钥）、en（英文界面的 title / desc）。
+//!   搜索和读网页可以同名，同名的共用填的密钥和地址。
+//! - 密钥从哪来：key: {provider: 正则} 用模型服务里接口地址对上这个正则、配好了密钥的那家（变量 origin 是它的协议和域名）；
+//!   fields 是要用户填的：key、label、secret（是密钥：存进保险库，不再显示）、optional（可以不填）、placeholder、
+//!   env（没填时看这个环境变量）、config（没填时看 config.yaml 里这个路径，比如以前的 search.searxng_url）。
+//! - 怎么调：request 里写 method（默认 POST）、url、headers、params（网址后面的参数）、json 或 form。
+//!   带了 days（只要最近几天的）时，recent 里写的几项替掉 request 里的同名项。
+//!   模板同画图的配方（generation.render）：值正好是 $名字 的换成变量，没有这个变量的整项去掉；字符串里的 ${名字} 换成文字。
+//!   变量：query、count、url（要读的网址）、days、since（days 天前，YYYY-MM-DD）、today、range（day / week / month / year，
+//!   按 ranges 换成接口的叫法）、origin、fields 里的每一项、bearer（"Bearer 密钥"，没有密钥时没有这个变量）。
+//! - 结果在哪：搜索写 results（结果列表在回包里的路径，可以写几个）和 item（每条的 title、url、text、date 在哪，可以写几个）；
+//!   读网页写 page: {title, text}。parse 是代码里写好的解析：duckduckgo（DuckDuckGo 网页版）、direct（自己下载网页）。
+//! - price_usd：每次成功调用多少美元，记进费用统计（观测页）。
+//!
+//! 不用的网站（web.block，设置里能改）：搜索结果里去掉，fetch_url 和浏览器都不打开。
 
 use crate::generation::{first, http_error, pick, render, render_str};
 use crate::{config, i18n, memory, providers, py, vault};

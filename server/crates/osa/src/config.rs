@@ -1,4 +1,4 @@
-//! 配置：config.yaml（OSA_CONFIG 可以换），数据目录（OSA_DATA_DIR），数据库路径。对应 osa/config.py。
+//! 配置：config.yaml（OSA_CONFIG 可以换），数据目录（OSA_DATA_DIR），数据库路径。
 //!
 //! CFG 运行中会被改（settings.apply 把界面上改过的盖上去），所以放在 RwLock 里；读用 `get("limits.worker_max_steps")`。
 
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-/// 仓库根目录（Python 版的 ROOT）：OSA_ROOT，没有就是当前目录。config.yaml、osa/static/dist 都相对它找
+/// 仓库根目录：OSA_ROOT，没有就是当前目录。config.yaml、osa/static/dist 都相对它找
 pub static ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
     std::env::var_os("OSA_ROOT").map(PathBuf::from).unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
 });

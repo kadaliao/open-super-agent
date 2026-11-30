@@ -1,6 +1,6 @@
-//! macOS 的整个屏幕、真实的鼠标键盘（对应 osa/computer/macdesk.py）。
+//! macOS 的整个屏幕、真实的鼠标键盘。
 //!
-//! macdesk.py 原样留着（ctypes 调 CoreGraphics / 辅助功能接口），由一个常驻的 Python 小进程跑：Rust 这边按行发
+//! 动手的代码是 osa/computer/macdesk.py（编进程序；ctypes 调 CoreGraphics / 辅助功能接口），由一个常驻的 Python 小进程跑：Rust 这边按行发
 //! {"fn": 函数名, "args": [...]}，它调 macdesk 里的同名函数，按行回 {"ok": 结果} 或 {"error": 原因}（bytes 用 {"__b64__": …}）。
 //! Python 按 sandbox.rs 的顺序找（OSA_PYTHON / python3 / uv python，第一次用到时才下载）。权限照旧记在启动服务的 App 名下
 //! （小进程是服务的子进程，macOS 按“负责的进程”算）。不是 macOS 时 supported() 为 false，别的函数不要调。

@@ -44,7 +44,7 @@ App 自己会检查更新，所以 `brew upgrade` 默认跳过它。`brew uninst
   - 终端每台单独开，默认关。勾上“允许 Bot 用终端”（手机上、浏览器里也能勾，人不在 Mac 前也行），派到这台的任务就能执行命令：
     工作目录是工作文件夹，用你的账号运行，环境变量里的密钥不传过去；每条命令执行前都在对话里问你（“总是允许”过的命令开头除外）。
     要这台 Mac 上的 App 是新版，旧版的勾选框是灰的。
-  - App 在后台起一个小程序（`osa/computer/agent.py`），它主动连到服务器（`wss://服务器/api/computer/link`），服务器不用连进你家里的网络，
+  - App 在后台起一个小程序（`osa-server agent`），它主动连到服务器（`wss://服务器/api/computer/link`），服务器不用连进你家里的网络，
     断线自动重连。凭据是服务器发的随机令牌，存在钥匙串里（“Open Super Agent (desktop)”，按服务器地址分开）；日志在 `logs/agent.log`。
   - Bot 的浏览器和“在这台电脑上运行”时是同一个配置目录，登录过的网站两边都能用。
   - 退出 App、Mac 睡着时派不过去，Bot 会告诉你那台 Mac 没连上。在服务器那边移除了的话，App 隔几分钟才再试。
@@ -85,7 +85,7 @@ desktop/scripts/build-server.sh              # 编译 osa-server、准备 deskto
 cd desktop && npx tauri build --bundles app  # 带自动更新包时要设 TAURI_SIGNING_PRIVATE_KEY，见下面
 ```
 
-App 里带的服务是 Rust 版的 osa-server（一个约 24 MB 的文件，Tauri 当 externalBin 放进 `Contents/MacOS` 并签名），
+App 里带的服务是 osa-server（一个约 24 MB 的文件，Tauri 当 externalBin 放进 `Contents/MacOS` 并签名），
 另有 `Resources/app`（config.yaml、前端、本机电脑的镜像文件）。整个 App 约 46 MB。App 不带 Python：
 uv 第一次用到时（装 uvx 应用、run_code 要 Python、操作整台 Mac）才下载到 `~/Library/Application Support/open-super-agent/runtime/bin`
 （固定版本，按 sha256 校验，见 `server/crates/osa/src/runtime.rs`），Python 再由 uv 下载到 `runtime/python`。

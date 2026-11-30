@@ -52,7 +52,7 @@
   "placeholder::名字": "name",
   "price::还没有": "never",
   "push::关闭": "Turn off",
-  "python -m osa.backup export -o 目录": "python -m osa.backup export -o DIR",
+  "osa-server backup export -o 目录": "osa-server backup export -o DIR",
   "role::后台任务": "Background tasks",
   "role::对话": "Chat",
   "source::定时": "Scheduled",

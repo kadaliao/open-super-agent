@@ -1,5 +1,5 @@
-"""技能市场（osa/catalog/skills）和内置 Bot 模板（osa/templates）编进 Rust 版：导出成 assets/skills.json。
-    uv run python server/scripts/dump_skills.py"""
+"""技能市场（osa/catalog/skills）和内置 Bot 模板（osa/templates）编进程序：导出成 assets/skills.json。
+    python3 server/scripts/dump_skills.py"""
 import json
 from pathlib import Path
 

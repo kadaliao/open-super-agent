@@ -243,7 +243,7 @@ def test_library_unfurl_and_pins(srv):
 
 
 def test_library_json_roundtrip_in_db(srv):
-    """存进数据库的 JSON 和 Python 版格式一样（换回 Python 版也能读）。"""
+    """存进数据库的 JSON 的写法不变（以前存的也是这样）。"""
     b = srv.make_bot("Fmt")
     p = srv.post("/api/pages", {"bot_id": b["id"], "title": "t", "format": "html", "content": "<p/>", "app": {"tools": [], "chat": True}})
     srv.put(f"/api/pages/{p['id']}/data", {"k": {"中": 1}})

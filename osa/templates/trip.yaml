@@ -1,4 +1,4 @@
-# 内置的 Bot 模板。格式见 osa/templates.py
+# 内置的 Bot 模板。格式见 docs/templates.md
 osa_template: 1
 name: 出行助手
 description: 查火车票、规划路线和行程，帮你比较几种走法

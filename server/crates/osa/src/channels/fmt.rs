@@ -1,4 +1,11 @@
-//! 把 Bot 的 Markdown 回复改成聊天软件能显示的样子。对应 osa/channels/fmt.py（每个函数的规则见那里）。
+//! 把 Bot 的 Markdown 回复改成聊天软件能显示的样子。
+//!
+//! - split：按长度切成几条消息，尽量在空行、换行处切；切点落在代码块里时，前一条补上结尾的 ```，后一条重新打开。
+//! - telegram_html：Telegram 只认一小部分 HTML（b、i、s、code、pre、a、blockquote），其余都要转义。
+//!   解析失败时由调用方退回纯文本，所以这里只求常见写法显示正常。
+//! - feishu_md：飞书富文本的 md 标签不支持标题，标题改成加粗。
+//! - dingtalk_md：钉钉的 markdown 消息里单个换行不换行，行尾补两个空格（标准的硬换行）；代码块原样保留。
+//! - discord_md：Discord 只认一到三级标题，更小的改成加粗；表格不支持，放进代码块里等宽显示。
 
 use crate::py;
 use fancy_regex::{Captures, Regex};

@@ -1,6 +1,12 @@
-//! 收到新邮件（IMAP）：只看不动（EXAMINE、BODY.PEEK），看到哪了记 UIDVALIDITY 和最大的 UID。对应 osa/sources/mail.py（说明见那里）。
+//! 收到新邮件（IMAP）：只看不动（EXAMINE、BODY.PEEK），看到哪了记 UIDVALIDITY 和最大的 UID。
 //!
-//! Python 版用 imaplib（同步，放在线程里）；这里是一个只做这几件事的异步 IMAP 客户端：LOGIN、ID、EXAMINE、FETCH、UID SEARCH、UID FETCH。
+//! 这里是一个只做这几件事的异步 IMAP 客户端：LOGIN、ID、EXAMINE、FETCH、UID SEARCH、UID FETCH。
+//!
+//! 只看不动：文件夹用 EXAMINE（只读）打开，取信用 BODY.PEEK，不会把邮件标成已读。
+//! 看到哪了记 UIDVALIDITY 和最大的 UID；UIDVALIDITY 变了（服务器重建了文件夹，UID 全换了）就重新记现状，不报。
+//! 一次最多看 MAX_NEW 封新邮件，每封只取前 MAX_FETCH 字节：发件人、主题、正文开头、附件名都够了，大附件不用下载。
+//! 163 / 126 登录后不先发 IMAP ID 命令就不让 SELECT（报 Unsafe Login），所以登录后先发一个 ID。
+//! 授权码按 secret 存进保险库。服务器解析到本机或内网地址的不连（和 fetch_url 一样挡），除非 config.yaml 里开了 tools.fetch_private。
 
 use super::util::{oneline, short, text_of};
 use crate::registry::Source;
@@ -401,7 +407,7 @@ impl Imap {
 }
 
 fn tls_config() -> Result<rustls::ClientConfig, String> {
-    // SSL_CERT_FILE 给了就只信它（和 Python 的 ssl.create_default_context 一样）；没给用系统的
+    // SSL_CERT_FILE 给了就只信它；没给用系统的
     if let Some(f) = std::env::var_os("SSL_CERT_FILE") {
         let pem = std::fs::read(&f).map_err(|e| e.to_string())?;
         let mut roots = rustls::RootCertStore::empty();

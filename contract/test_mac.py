@@ -1,7 +1,6 @@
 """你的 Mac：派任务到 Mac（/api/computer/links、/api/computer/macs…、/api/computer/link 的连接），本机电脑（host）。
 
-“Mac”是测试里另起的一个进程，按桌面 App 的办法跑小程序（Python 版 `python -m osa.computer.agent`，Rust 版 `osa-server agent`），
-主动连到被测的服务器。两种小程序都连一遍：Python 版的服务器 ⇄ 两种小程序、Rust 版的服务器 ⇄ 两种小程序，线上的消息要互通。
+“Mac”是测试里另起的一个进程，按桌面 App 的办法跑小程序（`osa-server agent`），主动连到被测的服务器。
 小程序的工作文件夹在临时目录里；它跑命令、读写文件都在那里面。终端每条命令都弹卡片，测试替你点同意。
 不碰整个屏幕的真实鼠标键盘：只看权限的检查（电脑面板上的 desktop 一栏）。
 本机电脑（host）：装了 Chrome 才测，用临时的配置目录（不碰你自己的 Chrome），开起来、取一张画面、关掉。
@@ -21,21 +20,19 @@ import conftest
 from conftest import ROOT, RUST_BIN, Server, Socket, idle, make_config, until
 from fakellm_http import Call
 
-AGENTS = ["python", "rust"]
-
 
 class Agent:
     """你的 Mac 上的小程序。"""
 
-    def __init__(self, impl: str, srv: Server, token: str):
-        self.tmp = Path(tempfile.mkdtemp(prefix=f"osa-agent-{impl}-"))
+    def __init__(self, srv: Server, token: str):
+        self.tmp = Path(tempfile.mkdtemp(prefix="osa-agent-"))
         self.data = self.tmp / "data"
         self.data.mkdir()
         cfg = make_config(self.tmp, "http://127.0.0.1:9/v1")
         env = {k: v for k, v in os.environ.items() if k not in ("INSTABOX_API_KEY", "OSA_PASSWORD", "OSA_VAULT_KEY", "OSA_DESKTOP")}
         env |= {"OSA_LINK_URL": srv.url.replace("http", "ws") + "/api/computer/link", "OSA_LINK_TOKEN": token,
                 "OSA_DATA_DIR": str(self.data), "OSA_CONFIG": str(cfg), "OSA_ROOT": str(ROOT), "NO_PROXY": "*", "no_proxy": "*"}
-        cmd = [RUST_BIN, "agent"] if impl == "rust" else [sys.executable, "-m", "osa.computer.agent"]
+        cmd = [RUST_BIN, "agent"]
         self.log = open(self.tmp / "agent.log", "w")
         self.proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.workspace = (self.data / "workspace").resolve()
@@ -61,15 +58,12 @@ def _macs(srv):
     return srv.get("/api/computer/macs")
 
 
-@pytest.mark.parametrize("agent_impl", AGENTS)
-def test_link_and_dispatch(msrv, fake, agent_impl):
-    if agent_impl == "rust" and not Path(RUST_BIN).exists():
-        pytest.skip("没有构建 Rust 版")
+def test_link_and_dispatch(msrv, fake):
     srv = msrv
     ws = Socket(srv)
     link = srv.post("/api/computer/links", {"name": "TestMac"})
     assert link["id"] and len(link["token"]) >= 40
-    ag = Agent(agent_impl, srv, link["token"])
+    ag = Agent(srv, link["token"])
     try:
         lid = link["id"]
         mac = until(lambda: next((m for m in _macs(srv) if m["id"] == lid and m["connected"]), None), 30, "Mac 连上")
@@ -82,8 +76,8 @@ def test_link_and_dispatch(msrv, fake, agent_impl):
         st = srv.put(f"/api/computer/macs/{lid}", {"shell": True})
         assert st["shell"] is True and st["can_shell"] is True
 
-        a = srv.make_bot(f"MacBot{agent_impl}")
-        fake.script(f"router:MacBot{agent_impl}", Call("dispatch", {"goal": "在 Mac 上记一个笔记", "mac": f"#{lid}"}), "派到你的 Mac 上了")
+        a = srv.make_bot("MacBot")
+        fake.script("router:MacBot", Call("dispatch", {"goal": "在 Mac 上记一个笔记", "mac": f"#{lid}"}), "派到你的 Mac 上了")
         fake.script("worker", Call("computer_shell", {"cmd": "echo hello-mac > note.txt && cat note.txt"}),
                     Call("computer_read_file", {"path": "note.txt"}), "记好了")
         ws.say(a["chat_id"], "在我的 Mac 上记个笔记")

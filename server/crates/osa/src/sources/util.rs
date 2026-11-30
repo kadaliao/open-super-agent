@@ -1,4 +1,4 @@
-//! 事件来源共用的小工具：联网抓取（挡内网、限大小、自己跟跳转）、网页转文字、截断。对应 osa/sources/_util.py。
+//! 事件来源共用的小工具：联网抓取（挡内网、限大小、自己跟跳转）、网页转文字、截断。
 
 use crate::py;
 use regex::Regex;
@@ -29,7 +29,7 @@ impl Resp {
     }
 }
 
-/// 抓取出错（Python 版是 httpx 的几种异常和 ValueError）
+/// 抓取出错
 pub enum FetchErr {
     /// HTTP 报错（raise_for_status）
     Status(Resp),

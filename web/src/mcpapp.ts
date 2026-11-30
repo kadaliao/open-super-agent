@@ -4,10 +4,10 @@ import { locale } from './i18n'
 import { isDark, onThemeChange } from './theme'
 
 // 应用自带的界面（MCP Apps）的宿主：界面在 iframe 里，和我们之间是 postMessage 上的 JSON-RPC 2.0。
-// 协议见 MCP Apps 扩展（io.modelcontextprotocol/ui，2026-01-26）；服务端在 osa/mcpapps.py。
+// 协议见 MCP Apps 扩展（io.modelcontextprotocol/ui，2026-01-26）；服务端在 server 的 mcpapps.rs。
 // 界面是不透明源（iframe 不给 allow-same-origin，响应头 CSP 里也有 sandbox），只认来自那个 iframe 窗口的消息；
 // 回消息的 targetOrigin 只能是 '*'（对方 origin 是 null），但目标窗口是确定的。
-// 规范要网页宿主套一层“沙箱代理”，我们没有第二个源，直接放 iframe，原因见 osa/mcpapps.py 开头。
+// 规范要网页宿主套一层“沙箱代理”，我们没有第二个源，直接放 iframe，原因见 server 的 mcpapps.rs 开头。
 
 export type AppView = {
   app: string                 // 应用（MCP 服务器）名

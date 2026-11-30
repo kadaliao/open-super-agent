@@ -3,7 +3,7 @@
 - 添加连接、配对码、配对成功后在“Telegram”里和 Bot 说话，回复发回 Telegram；
 - 确认请求变成带按钮的消息，点按钮（callback_query）就允许，卡片改成结果；/new；停用、删除；
 - 没有页面正被看着时推送到订阅的设备，内容用测试自己的私钥解得开；404 / 410 的订阅删掉。
-- 只有 Rust 版有的：任务提问卡片、重启时说不准那一步的卡片，在 Telegram、飞书（假的长连接）、钉钉（假的 Stream）里
+- 任务提问卡片、重启时说不准那一步的卡片，在 Telegram、飞书（假的长连接）、钉钉（假的 Stream）里
   点按钮、引用卡片回复、打字回复、直接说（交给 Bot 判断是不是在回答），以及这两种卡片的推送。
 """
 import base64
@@ -28,7 +28,6 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-import conftest
 from conftest import HERE, Server, Socket, idle, until
 from fakellm_http import Call
 
@@ -358,9 +357,8 @@ def test_push(srv, fake, pushsvc):
 
 
 # ======================================================================
-# 只有 Rust 版有：任务提问卡片、重启时说不准那一步的卡片（docs/plans/tasks-board.md 第二波 channels）
+# 任务提问卡片、重启时说不准那一步的卡片（docs/plans/tasks-board.md 第二波 channels）
 # ======================================================================
-rust_only = pytest.mark.skipif(conftest.IMPL != "rust", reason="提问卡片、说不准那一步的卡片只有 Rust 版有")
 FS_OWNER, FS_STRANGER = "oc_owner", "oc_stranger"
 DD_OWNER, DD_STRANGER = "staff_owner", "staff_stranger"
 SLOW_APPS = {f"s{c}": {"enabled": True, "command": sys.executable, "args": [str(HERE / "fake_mcp_slow.py")], "confirm": "auto"}
@@ -736,7 +734,6 @@ def tg_done(tg, text: str):
     until(lambda: any(text in b["text"] for b in tg.of("editMessageText", OWNER)), what=f"卡片改成：{text}")
 
 
-@rust_only
 def test_question_telegram(xsrv, fake, tg2, chans, pushsvc):
     bot = chans["bots"]["tg"]
     chat = bot["chat_id"]
@@ -796,7 +793,6 @@ def test_question_telegram(xsrv, fake, tg2, chans, pushsvc):
     idle(xsrv)
 
 
-@rust_only
 def test_two_questions_telegram(xsrv, fake, tg2, chans):
     """两个问题同时在等：直接回的话照常交给 Bot；用“回答 #编号 内容”（中英文都行）回答指定的那个"""
     bot = chans["bots"]["tg"]
@@ -827,7 +823,6 @@ def test_two_questions_telegram(xsrv, fake, tg2, chans):
     idle(xsrv)
 
 
-@rust_only
 def test_question_other_words_telegram(xsrv, fake, tg2, chans):
     """一个问题在等时：说别的事照常交给 Bot、问题接着等；以卡片编号开头的话交给那张卡的任务，问题也接着等；
     引用提问卡片回复就是回答，不经过 Bot"""
@@ -882,7 +877,6 @@ def test_question_other_words_telegram(xsrv, fake, tg2, chans):
     idle(xsrv)
 
 
-@rust_only
 def test_question_feishu(xsrv, fake, fs, chans):
     bot = chans["bots"]["fs"]
     chat = bot["chat_id"]
@@ -942,7 +936,6 @@ def test_question_feishu(xsrv, fake, fs, chans):
     idle(xsrv)
 
 
-@rust_only
 def test_question_dingtalk(xsrv, fake, dd, chans):
     """钉钉没有按钮：“按钮”是替用户发出“回答 #12 上海”的链接；也能打字回复；直接说的交给 Bot 判断（钉钉没有引用回复）"""
     from urllib.parse import quote
@@ -998,7 +991,6 @@ def apps_up(srv):
     until(up, timeout=60, what="假应用都连上")
 
 
-@rust_only
 def test_doubt_cards(xsrv, fake, tg2, fs, dd, chans, pushsvc):
     """强杀服务时九个任务的写操作做了一半：重启后各弹一张“有一步要你定”的卡片，
     Telegram、飞书点三个按钮，钉钉打字回复三种写法（中英文），别人点、别人回都不算。"""

@@ -1,6 +1,7 @@
-//! osa-server：和 `uvicorn osa.server:app --host … --port …` 一样的用法。
+//! osa-server：`osa-server --host … --port …` 起服务。
+//! `osa-server check`：检查应用清单（内置的和数据目录 apps/ 里的）和内置的 Bot 模板，有错时退出码是 1（CI 里也跑）。
 //! `osa-server setup`：装好 uv 和 Python（桌面 App 第一次打开时调，见 runtime.rs）。
-//! `osa-server agent`：你的 Mac 上替服务器上的 Bot 干活的小程序（Python 版的 `python -m osa.computer.agent`，见 computer/agent.rs）。
+//! `osa-server agent`：你的 Mac 上替服务器上的 Bot 干活的小程序（见 computer/agent.rs）。
 
 use std::net::SocketAddr;
 
@@ -20,11 +21,14 @@ async fn run() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("backup") {
         return osa::backup::cli();
     }
+    if std::env::args().nth(1).as_deref() == Some("check") {
+        std::process::exit(if osa::catalog::check_all() & osa::templates::check_all() { 0 } else { 1 });
+    }
     if std::env::args().nth(1).as_deref() == Some("setup") {
         return osa::runtime::setup_main().await;
     }
     if let Some(other) = std::env::args().nth(1).filter(|a| !a.starts_with('-')) {
-        anyhow::bail!("不认识的子命令：{other}（可以用 agent、setup、backup，或者 --host / --port 起服务）");
+        anyhow::bail!("不认识的子命令：{other}（可以用 agent、setup、backup、check，或者 --host / --port 起服务）");
     }
     let mut host = "127.0.0.1".to_string();
     let mut port: u16 = 8765;

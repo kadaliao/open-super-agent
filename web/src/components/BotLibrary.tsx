@@ -6,7 +6,7 @@ import { Icon } from '../icons'
 import { DownloadBtn, ExtMark, FileLink, fileUrl, fmtSize, mediaUrl, openImage } from './Media'
 import { fetchCard } from './Embeds'
 
-// 右栏“资料库”：这个 Bot 交给你的页面、文件、图片和链接，按时间倒序、按天分组（接口见 osa/outputs.py）
+// 右栏“资料库”：这个 Bot 交给你的页面、文件、图片和链接，按时间倒序、按天分组（接口见 server 的 outputs.rs）
 
 type Kind = 'page' | 'file' | 'image' | 'link'
 type Output = {

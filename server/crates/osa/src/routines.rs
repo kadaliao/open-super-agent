@@ -1,7 +1,17 @@
-//! 定时任务（Routines）和事件。对应 osa/routines.py（说明见那里）。
+//! 定时任务（Routines）和事件。
 //!
 //! 按时间跑的（once / daily / monthly / every）和事件（kind=event，见 events.rs）存在同一张表里；
 //! 触发后直接派一个后台任务给这个 Bot（确认卡片会过期），结果出现在 Bot 的对话里。
+//!
+//! 每个 Bot 自己的，按 trigger 的 kind 分两类：
+//! 定时任务（按时间）：
+//! - once：某个时间点跑一次（提醒），at="2026-11-10 15:00"
+//! - daily：每天（或每周几）的固定时间，times=["09:00"]，days=[1..7]（周一=1，留空表示每天）
+//! - monthly：每月几号的固定时间，month_days=[1, 15]（这个月没有 31 号就在月底跑），times=["09:00"]
+//! - every：每隔 minutes 分钟
+//! 事件（某件事发生时）：kind=event，来源、参数、过滤见 events.rs（收到 webhook、订阅源有新文章、网页变了……）。
+//! 触发后直接派一个后台任务给这个 Bot（确认卡片会过期），结果出现在 Bot 的对话里。
+//! 每个保留最近 20 次运行记录；上一次还没跑完时，定时任务这一次跳过，事件排队等它跑完。
 
 use crate::db::{self, RowExt};
 use crate::registry::{Call, Out, POLL, PUSH};
@@ -609,7 +619,7 @@ pub async fn scheduler() {
 
 /// 把 config.yaml 里旧的 triggers 导入成主 Bot 的定时任务，只做一次
 pub fn import_legacy(bot_id: i64) {
-    crate::builtin::load(); // 事件来源要先登记（Python 版在 import 时就登记好了）
+    crate::builtin::load(); // 事件来源要先登记
     if db::exists("select 1 from settings where key='triggers_imported'", []) {
         return;
     }

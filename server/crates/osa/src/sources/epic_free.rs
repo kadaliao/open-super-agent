@@ -1,4 +1,7 @@
-//! Epic 免费游戏。对应 osa/sources/epic_free.py（说明见那里）。
+//! Epic 免费游戏。
+//!
+//! 在 Bot 的“事件”里选“Epic 免费游戏”。默认半天看一次，第一次只记下正在送的，之后有新的才报。
+//! 用的是 Epic 商店自己的免费游戏接口，不用登录、不调模型。时间按服务器的时区写。
 
 use super::util;
 use crate::py;

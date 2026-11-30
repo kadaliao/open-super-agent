@@ -1,4 +1,9 @@
-//! 界面语言。中文原文就是翻译的键：t("没有这个 Bot") 在英文界面返回 locales/en.json 里对应的英文。对应 osa/i18n.py。
+//! 界面语言。中文原文就是翻译的键：t("没有这个 Bot") 在英文界面返回 locales/en.json 里对应的英文，没有翻译就返回中文。
+//!
+//! 只翻用户会看到的文字（接口报错、对话里的系统消息、卡片、推送、聊天软件里的按钮）；写给模型的提示词和工具说明保持中文。
+//! 存进数据库、之后还要按原文比对的标记（比如 “[新话题]”）不要翻，在显示的地方翻。
+//! 语言存在 settings 表的 language 里，前后端共用。没设过时：新装的按浏览器的语言定，升级上来的老用户保持中文。
+//! 检查翻译：python3 server/scripts/check_i18n.py。
 
 use parking_lot::Mutex;
 use regex::Regex;
@@ -97,7 +102,7 @@ pub fn t_in(zh: &str, in_lang: Option<&str>, kw: Kw) -> String {
     fill(&s, kw)
 }
 
-/// 只标记、不翻译（Python 的 N_）
+/// 只标记、不翻译
 pub fn n_(zh: &str) -> &str {
     zh
 }
@@ -122,7 +127,7 @@ pub fn both(zh: &str) -> Vec<String> {
     out
 }
 
-/// 存起来、显示时才翻的说明（Python 的 Later）
+/// 存起来、显示时才翻的说明
 #[derive(Clone, Debug, PartialEq)]
 pub struct Later {
     pub zh: String,

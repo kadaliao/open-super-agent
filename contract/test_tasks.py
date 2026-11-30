@@ -1,4 +1,4 @@
-"""任务能对话、能接着做（见 docs/plans/tasks-board.md“接口约定 → 任务”）：只有 Rust 版有。
+"""任务能对话、能接着做（见 docs/plans/tasks-board.md“接口约定 → 任务”）。
 
 中途补一句、任务提问（ask_user）、做完后接着做、重试、Router 的 tell_task、讨论串里回复任务、
 模型服务临时出错重试、卡住先重试上一步、服务重启后接着做（正常停：等那一步做完；强杀：说不准的那一步弹卡片）。"""
@@ -9,11 +9,9 @@ import time
 import pytest
 import yaml
 
-import conftest
 from conftest import HERE, ROOT, Server, Socket, idle, until
 from fakellm_http import Call
 
-pytestmark = pytest.mark.skipif(conftest.IMPL != "rust", reason="任务能对话、能接着做只有 Rust 版有")
 
 BASE_LIMITS = yaml.safe_load((ROOT / "config.yaml").read_text())["limits"]
 SLOW_APP = {"slow": {"enabled": True, "command": sys.executable, "args": [str(HERE / "fake_mcp_slow.py")], "confirm": "auto"}}

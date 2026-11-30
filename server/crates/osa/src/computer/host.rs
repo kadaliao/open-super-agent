@@ -1,8 +1,21 @@
-//! 本机电脑（osa/computer/host.py）和派到你的 Mac 上的任务用的电脑（osa/computer/mac.py）。说明见那两个文件。
+//! 本机电脑和派到你的 Mac 上的任务用的电脑（后者的规则见 mac.rs）。
 //!
-//! Python 版里 MacComputer 继承 HostComputer：排队、确认、你一动鼠标就停这些在服务器上照常做，真正动手的那一步换成经连接交给 Mac。
-//! 这里是同一个类型 `Host`，`place` 决定动手的那一步在哪做：`Local`（这台机器：本机跑 cdp_helper.py、读写工作文件夹、macdesk）
+//! 排队、确认、你一动鼠标就停这些在服务器上照常做，派到 Mac 上的任务只是把真正动手的那一步换成经连接交给 Mac。
+//! 两种是同一个类型 `Host`，`place` 决定动手的那一步在哪做：`Local`（这台机器：本机跑 cdp_helper.py、读写工作文件夹、macdesk）
 //! 或 `Mac(编号)`（经 link.rs 的连接让那台 Mac 上的小程序做，见 agent.rs）。
+//!
+//! - 浏览器：开一个单独的配置目录（数据目录下的 computers/host/chrome），和你日常用的 Chrome 分开；在里面登录一次，所有 Bot 共用。
+//!   控制脚本 cdp_helper.py 就在这台电脑上跑，每个动作一个进程，和在 Docker 里一样；Chrome 由它按需打开，
+//!   调试端口随机、只听 127.0.0.1。窗口不会被提到最前面，要看就点“显示窗口”。
+//! - 文件：只放在工作文件夹（数据目录下的 workspace，和“文件系统”应用是同一个目录），读写、上传都限定在里面；
+//!   浏览器下载的文件也存到这里的 downloads。
+//! - 终端：默认关（computer.host_shell）。打开后在这台电脑上执行命令，每条都要你确认（tools.rs），环境变量里的密钥不传过去。
+//! - 画面：浏览器窗口就在你的屏幕上；网页上看截图（peek），手机上也能看。“接手”就是让 Bot 暂停，你直接在 Chrome 里操作。
+//! - 整台电脑（只有 macOS）：你给 Open Super Agent 打开“辅助功能”和“屏幕录制”权限后，Bot 还能看整个屏幕、用真实的鼠标键盘操作别的 App
+//!   （macdesk.py）。权限就是开关，没给就只用浏览器；config.yaml 的 computer.host_desktop: false 可以整个关掉。
+//!   鼠标键盘只有一套，一次只给一个任务用（desk_claim，别的排队）；每个任务第一次用先问你（tools.rs）。
+//!   Bot 上一个动作之后你动了鼠标键盘（在 App 里点确认卡片、交还不算），它就自动停下，等你交还。屏幕锁着时什么都不做。
+//!   不点、不往 Open Super Agent 自己的窗口里打字，免得它自己点“允许”。
 
 use super::base::{Backend, Computer, ComputerError, ExecResult, R, SHELL_MAX_S, Vnc, check_enabled, err};
 use super::{link, macdesk};
@@ -367,7 +380,7 @@ impl Host {
         Ok(())
     }
 
-    /// 本机做一个屏幕动作（host.py 的 _desk_sync）。截图放在 "png"（base64）
+    /// 本机做一个屏幕动作。截图放在 "png"（base64）
     pub async fn desk_local(&self, op: &str, a: &Value) -> R<Value> {
         let mut a = if a.is_object() { a.clone() } else { json!({}) };
         let num = |v: &Value| v.as_f64().or_else(|| py::to_int(v).map(|i| i as f64)).ok_or_else(|| ComputerError(format!("'{}'", "x")));

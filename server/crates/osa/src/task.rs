@@ -1,4 +1,4 @@
-//! 一个后台任务（Python 版 worker.py 的 Task）。不变的字段直接放，会变的放在 st 里。
+//! 一个后台任务。不变的字段直接放，会变的放在 st 里。
 
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -183,7 +183,7 @@ impl Task {
         })
     }
 
-    /// 冒充的任务（Python 的 SimpleNamespace）
+    /// 冒充的任务
     pub fn fake(id: &str, bot_id: i64, chat_id: i64, goal: &str, background: bool) -> Arc<Task> {
         Task::new(NewTask {
             fake_id: Some(id.to_string()),

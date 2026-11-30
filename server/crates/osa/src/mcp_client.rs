@@ -1,5 +1,5 @@
 //! MCP 客户端：JSON-RPC 走三种连接方式（stdio、Streamable HTTP、旧版 HTTP + SSE）。
-//! Python 版用官方 SDK 的 ClientSession；这里只做 osa 用到的：initialize、tools/list（第一页，和 SDK 的 list_tools() 一样）、
+//! 只做 osa 用到的：initialize、tools/list（第一页，和 SDK 的 list_tools() 一样）、
 //! tools/call、resources/read。服务端反过来发的请求（ping 回 {}，roots / sampling / elicitation 回“不支持”）。
 
 use futures::StreamExt;

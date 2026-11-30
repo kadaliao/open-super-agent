@@ -1,5 +1,8 @@
-//! Instabox 后端：所有 Bot 共用一台 Firecracker 微虚拟机（agent-browser 模板）。对应 osa/computer/instabox.py。
+//! Instabox 后端：所有 Bot 共用一台 Firecracker 微虚拟机（agent-browser 模板）。
 //! API key：界面里填的（保险库）优先，没填用环境变量 INSTABOX_API_KEY。INSTABOX_API_URL 可以换地址（测试用假服务）。
+//!
+//! 接口依据 https://api.instabox.sh/v1/openapi.json 和 Instabox 文档编写。
+//! 需要 Instabox 的 API key（scope 至少 machines:write）：界面里填的（加密存在保险库里）优先，没填用环境变量 INSTABOX_API_KEY。
 
 use super::base::{Backend, Computer, ComputerError, ExecResult, R, Vnc, check_enabled, err};
 use crate::db::{self, RowExt};

@@ -5,7 +5,7 @@ import { Icon } from '../icons'
 import { useBack } from '../swipe'
 
 // 对话里的图片和附件：缩略图、文件卡片、音视频播放、看大图。图片存在服务端的 media 表（/api/media/<id>），
-// 文件在电脑里（/api/files/download?path=…，派到 Mac 上的任务发的带 &mac=）。附件的格式见 osa/media.py
+// 文件在电脑里（/api/files/download?path=…，派到 Mac 上的任务发的带 &mac=）。附件的格式见 server 的 media.rs
 //
 // 下载一律用带 download 属性的链接：桌面 App、手机 App 的外壳只在主窗口里接下载，
 // 开新窗口去下载（target=_blank）在 App 里只会弹出一个空白窗口。

@@ -1,4 +1,17 @@
-//! 连接前的检查：添加应用前先试一下用户填的东西对不对。对应 osa/catalog/checks.py。
+//! 连接前的检查：添加应用前先试一下用户填的东西对不对。
+//!
+//! 清单里这样用（参数里的 {字段名} 换成用户填的内容）：
+//!
+//!     check:
+//!       imap:
+//!         host: imap.qq.com
+//!         user: "{email}"
+//!         password: "{password}"
+//!         hint: 注意填的是授权码，不是平时的登录密码
+//!
+//! 要加新的检查：在这里写一个 async 函数，参数就是清单里能写的键，
+//! 发现不对时返回 Err(t!("给用户看的话"))，再在 run() 和 CHECKS 里登记。
+//! 给用户看的参数（比如 hint）在清单的 en.check 里可以写英文，见 docs/apps.md。
 
 use crate::py;
 use serde_json::Value;

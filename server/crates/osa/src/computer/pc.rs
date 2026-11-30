@@ -1,5 +1,5 @@
-//! 用哪种电脑、能选哪几种、这台机器上能不能用（对应 osa/computer/__init__.py 的 backend_name / choices / available / docker_problem，
-//! 和 host.py 的 chrome_path）。
+//! 用哪种电脑、能选哪几种、这台机器上能不能用：backend_name / choices / available / docker_problem，
+//! 以及找 Chrome 的 chrome_path。
 use crate::{config, i18n, security};
 use serde_json::{Value, json};
 

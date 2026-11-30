@@ -1,6 +1,13 @@
-//! Docker 沙盒：所有 Bot 共用一个电脑容器。对应 osa/computer/local.py（两种用法见那里的说明）：
+//! Docker 沙盒：所有 Bot 共用一个电脑容器。：
 //! 服务直接跑在机器上时用 docker 命令自己管容器 osa-computer；Docker Compose 部署（设了 OSA_COMPUTER_SOCKET）时
 //! 经共用卷里的 unix socket 找电脑里的 computerd。
+//!
+//! - 服务直接跑在机器上（桌面 App 独立运行、开发时）：服务用 docker 命令自己创建、启停容器 osa-computer，
+//!   容器里的 /data 默认挂 data/computers/shared（OSA_COMPUTER_DATA 可以换成命名卷或别的路径），执行命令、VNC 都经 docker exec。
+//! - 用 Docker Compose 部署（设了 OSA_COMPUTER_SOCKET）：电脑是 compose 管的常驻容器，服务不碰 Docker（不挂 docker.sock，
+//!   那等于宿主机的 root），经两个容器共用的卷里的 unix socket 找电脑里的 computerd（image/computerd.py）执行命令、转发 VNC。
+//!   两个容器不在一个网络里，电脑里跑的东西连不到服务。这时“暂停”是关掉电脑里的浏览器省内存，桌面一直开着。
+//! VNC 没有密码，只监听电脑容器里的 127.0.0.1。
 
 use super::base::{Backend, Computer, ComputerError, ExecResult, R, Vnc, check_enabled, err};
 use crate::{config};

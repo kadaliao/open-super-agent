@@ -1,5 +1,17 @@
-//! 派到你的 Mac 上做的任务用的电脑（osa/computer/mac.py）：每台登记过的 Mac 一个 Computer，后端是 Host 的 Mac 那一种
+//! 派到你的 Mac 上做的任务用的电脑：每台登记过的 Mac 一个 Computer，后端是 Host 的 Mac 那一种
 //! （host.rs 的 Place::Mac），动手的那一步经 link.rs 的连接交给那台 Mac 上的小程序。
+//!
+//! 服务器上的 Bot 平时用服务器自己的电脑（Docker 沙盒 / 云电脑）；有些事只有你的 Mac 上才做得了（Mac 上登录着的 App、本地文件、
+//! 只装在 Mac 上的软件），Bot 就把那个任务派到某一台 Mac 上（dispatch 的 mac，每次先问你，见 router.rs）。
+//! 这个任务里的电脑工具用的就是那台 Mac：每台 Mac 一个 MacComputer。
+//!
+//! 和本机电脑（host.rs）一样：Bot 用 Mac 上单独开的 Chrome，文件只在 Mac 的工作文件夹里，有权限的话还能用屏幕和鼠标键盘。
+//! 排队、确认卡片、你一动鼠标就停这些都在服务器上照常做，只是真正动手的那一步经连接交给 Mac：
+//! 浏览器控制脚本、整个屏幕的动作、截图、读写文件、终端命令。不同的地方：
+//! - 终端每台单独开关（电脑面板里，哪台设备上都能开关，默认关），不看服务器锁；那台 Mac 上的 App 太旧时没有。
+//!   每条命令照样先问你（approvals.rs 把你的 Mac 和本机一样对待）。
+//! - 操作整个屏幕看那台 Mac 的两个权限。
+//! - 不看服务器的服务器锁（security）：动手的是你的 Mac，不是服务器。
 
 use super::base::Computer;
 use super::host::Host;

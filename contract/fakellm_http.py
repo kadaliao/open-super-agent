@@ -1,6 +1,6 @@
-"""假模型，真的 HTTP 服务：服务进程（Python 版或 Rust 版）照常按 config.yaml 里的地址连过来。
+"""假模型，真的 HTTP 服务：服务进程照常按 config.yaml 里的地址连过来。
 
-剧本和 tests/fakellm.py 一样按角色排队（router、router:名字、worker、reviewer、other），按系统提示词的开头认角色。
+剧本按角色排队（router、router:名字、worker、reviewer、other），按系统提示词的开头认角色。
 一条可以是字符串（直接回答）、Call / [Call, ...]（调用工具），或者函数 (body) -> 上面两种之一。
 """
 import json

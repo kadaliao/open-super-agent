@@ -1,4 +1,16 @@
-//! MCP Apps 宿主：应用自带的界面。对应 osa/mcpapps.py（规范和取舍见那里的说明）。
+//! MCP Apps 宿主：应用自带的界面。
+//!
+//! 规范是 MCP Apps 扩展（io.modelcontextprotocol/ui，2026-01-26 版）：
+//! - 工具在 _meta.ui.resourceUri 指向一个 ui:// 资源（text/html;profile=mcp-app），这个工具的结果就用那个界面显示。
+//! - _meta.ui.visibility：["model", "app"]（默认两个都有）。没有 model 的不给模型；没有 app 的界面不能调。
+//! - 资源的 _meta.ui.csp 声明界面要连的域名（connectDomains）、要加载脚本样式图片的域名（resourceDomains）等，宿主按它拼 CSP。
+//! - 界面和宿主之间是 postMessage 上的 JSON-RPC：ui/initialize、tool-input、tool-result、tools/call、ui/message……
+//!   网页里的宿主在 web/src/mcpapp.ts，这里是它调的服务端：取界面（view）、替界面调工具（call）、读资源（read）、发消息（say）。
+//!
+//! 和规范不一样的一处：规范要网页宿主用“沙箱代理”（另一个源上的中间 iframe）。自己部署的服务往往只有一个地址，
+//! 没有第二个源可用，所以界面直接放在一个不透明源的 iframe 里（iframe 不给 allow-same-origin，响应头的 CSP 里也有 sandbox），
+//! 碰不到这个站点的 cookie 和接口。协议上看不出差别（代理只是转发），官方的 App SDK 照常能用；
+//! 代价是界面里没有 localStorage，界面发出的请求 Origin 是 null。
 
 use crate::registry::{self, Tool};
 use crate::task::Task;

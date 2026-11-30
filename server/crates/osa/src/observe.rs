@@ -1,4 +1,11 @@
-//! 观测：Bot 们花了多少、做了多少、快不快、哪里出了问题（侧栏“观测”页）。对应 osa/observe.py（说明见那里）。
+//! 观测：Bot 们花了多少、做了多少、快不快、哪里出了问题（侧栏“观测”页）。
+//! 时间按看的人的时区分桶：前端传 tz（Date.getTimezoneOffset()，分钟，东八区是 -480）。
+//!
+//! 只做统计，数据都是现成的记录：
+//! - llm_calls：每次模型调用的 token、费用、用时（ms）、第一个字多久出来（ttft）、失败原因（err），记在哪个 Bot、哪个任务头上
+//!   （memory.record_usage / record_error）。升级前的对话回复没记 Bot，归到“没记录是哪个 Bot”。
+//! - messages 里的任务：“任务已派发”那条，meta 里有状态、用时、步数；定时任务派的带着“[定时任务 名字]”标记。
+//! - task_steps 里的工具调用（name、status、dur）。过程只留 memory.task_log_days 天，更早的工具统计不到。
 //! 时间按看的人的时区分桶：前端传 tz（Date.getTimezoneOffset()，分钟，东八区是 -480）。
 
 use crate::db::{self, J, RowExt};

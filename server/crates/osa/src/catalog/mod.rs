@@ -1,4 +1,4 @@
-//! 应用市场的目录。对应 osa/catalog/__init__.py（格式见 docs/apps.md）。
+//! 应用市场的目录。
 //!
 //! 每个应用一份 YAML 清单，文件名就是应用名：随项目发布的编进二进制（files.rs，server/scripts/dump_catalog.py 生成）；
 //! 数据目录下 apps/<名字>.yaml 只在这台机器上用，和内置的同名时覆盖内置的，改了不用重启。
@@ -763,9 +763,19 @@ pub fn build(item_id: &str, values: &Value) -> Result<Value, String> {
     Ok(cfg)
 }
 
-/// 检查所有清单（python -m osa.catalog 的 Rust 版）：有错的清单和原因
-pub fn errors() -> Vec<String> {
-    load().1
+/// `osa-server check`：检查所有清单，有错的逐个打印出来。都没问题返回 true
+pub fn check_all() -> bool {
+    let (items, errors) = load();
+    for e in &errors {
+        println!("✗ {e}");
+    }
+    let local: Vec<String> = local_files().iter().map(|(_, p, _)| show(p)).collect();
+    if !local.is_empty() {
+        println!("本机清单（{}，同名的覆盖内置的）：{}", show(&local_dir()), local.join("、"));
+    }
+    let bad = if errors.is_empty() { "，清单都没问题".to_string() } else { format!("，{} 份清单有错", errors.len()) };
+    println!("{} 个应用可用{bad}", items.len());
+    errors.is_empty()
 }
 
 pub fn routes() -> axum::Router {

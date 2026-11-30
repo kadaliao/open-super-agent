@@ -1,4 +1,12 @@
-//! 对话里的图片和附件（media 表）。对应 osa/media.py（说明见那里）。
+//! 对话里的图片和附件（media 表）。
+//!
+//! - 图片存在数据库的 media 表里，备份时跟着走。id 是内容的哈希，同一张图只存一份。只收 PNG / JPEG / WebP / GIF。
+//!   生成的视频（MP4 / WebM / MOV）和当参考视频用的也存在这里（save 的 video=True），看的时候按 Range 分段发。
+//!   浏览器先把大图缩到最长边 1600 像素左右再传；聊天软件发来的图片原样存（它们自己已经压过）。
+//! - 用 /api/media/<id> 看，要登录（和头像不一样：对话里的图片是私人的）。内容不会变，可以长缓存。
+//! - 附件记在消息的 meta.attachments 里：[{name, size, path?, media?, mime?, w?, h?}]。path 是电脑里的文件
+//!   （content 里照旧写一行“[附件] 路径”，Router 和任务靠它找文件），media 是存在这里的图片（显示缩略图、给能看图的模型看）。
+//! - 没有消息引用的图片放一天后清掉：刚传上来、还没发出去的不能删。删对话、删 Bot 时也清一次。
 
 use crate::db::{self, RowExt};
 use crate::{config, library, memory, py};
@@ -489,7 +497,7 @@ mod api {
 
 pub use api::routes;
 
-// ---------- 限时地址的签名：和 generation 共用一份（generation::sign / verify，和 Python 版一样） ----------
+// ---------- 限时地址的签名：和 generation 共用一份（generation::sign / verify） ----------
 pub fn sign(mid: &str, exp: i64) -> String {
     crate::generation::sign(mid, exp)
 }

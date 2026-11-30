@@ -2,7 +2,7 @@ import { api } from './store'
 
 // 小应用的宿主：页面在沙箱 iframe 里（没有同源权限、连不了网），只能 postMessage 给我们；
 // 我们只认来自那个 iframe 的消息，替它调服务器的接口（清单里允许的工具、它自己的数据、替用户发消息），再把结果发回去。
-// 页面那边的 SDK（window.osa）由服务器注入，见 osa/applets.py。
+// 页面那边的 SDK（window.osa）由服务器注入，见 server 的 applets.rs。
 // iframe 的 origin 是 null（sandbox 没给 allow-same-origin），所以回消息的 targetOrigin 只能是 '*'，但目标窗口是确定的。
 
 type Req = { osa: 1; id?: number; method?: string; params?: any; event?: string; height?: number }

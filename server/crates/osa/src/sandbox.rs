@@ -1,9 +1,24 @@
-//! 在沙箱里跑一段代码：run_code（后台任务）和 quick_code（对话里算数、换单位、算日期）。对应 osa/sandbox.py（说明见那里）。
+//! 在沙箱里跑一段代码：run_code（后台任务）和 quick_code（对话里算数、换单位、算日期）。
 //!
-//! 和 Python 版不一样的一处：Python 版跑 Python 用的是服务自己的解释器（sys.executable）。Rust 版没有自带 Python，
-//! 按这个顺序找：环境变量 OSA_PYTHON → PATH 上的 python3（macOS 上 /usr/bin/python3 只有装了命令行工具才算，不然一跑就弹安装框）
+//! 服务不带 Python，跑 Python 代码按这个顺序找解释器：环境变量 OSA_PYTHON → PATH 上的 python3（macOS 上 /usr/bin/python3 只有装了命令行工具才算，不然一跑就弹安装框）
 //! → uv 管理的 Python（`uv python find`，没有就第一次用到时 `uv python install` 下载一份）。找到后问它一次
-//! sys.prefix / base_prefix / exec_prefix，沙箱里放开读这几个目录，和 Python 版一样。
+//! sys.prefix / base_prefix / exec_prefix，沙箱里放开读这几个目录。
+//!
+//! 在哪跑：
+//! - 电脑是 Docker / Instabox：电脑本身就是隔离的。代码和带的文件写进电脑工作文件夹的 .run/<编号>/，在那里执行，
+//!   产出的文件留在那个文件夹里，send_file 能直接发。
+//! - 电脑是本机（host），或者电脑关着：在服务所在的这台机器上开一个受限的子进程。
+//!   - macOS：sandbox-exec。只能写工作文件夹和一个临时目录；/Users、/Volumes、/tmp 和服务自己的代码、数据目录（配置、数据库、保险库）
+//!     读不到，只露出工作文件夹和解释器自己的目录；不能连本机的服务（localhost、unix socket）、不能叫起别的 App；quick_code 完全不能联网。
+//!   - Linux：优先 bwrap，没有就 unshare（用户 + 挂载 + pid + 网络命名空间，挂载自己改成只读、丢掉全部权限，见 PRELUDE）。
+//!     只露出系统目录（/usr、/bin、/lib……，/etc 只留几个公开的文件）、工作文件夹和解释器；根目录下别的（/root、/home、/opt、/var、/run、/tmp……）都换成空的；
+//!     不能联网：共用网络就能连本机上只对 127.0.0.1 开放的服务。服务用 root 跑时这些尤其要紧。
+//!   - 环境变量照本机电脑（computer/host.rs）那样去掉密钥。都没有就返回“这台机器没有沙箱”，Bot 自己会说明。
+//!   派到你的 Mac 上的任务：代码照样在服务器这边跑（不在你的 Mac 上执行命令），产出的文件再传到那台 Mac 的工作文件夹，
+//!   任务的文件工具看的是那里。
+//! - quick_code 只用本机的受限子进程：Router 要快，不等电脑开机。没有沙箱时 Router 就没有这个工具。
+//!
+//! security.exec（exec_mode()）：off 不能执行代码；sandbox 只在沙箱里；host 另外还允许本机终端（computer_shell，每条确认）。
 
 use crate::registry::{Call, Out};
 use crate::{config, py, security, util};
@@ -111,7 +126,7 @@ pub fn works(kind: &str) -> bool {
         return false;
     }
     let Ok(d) = tempdir("osa-probe-") else { return false };
-    // 能用 Python 就拿 Python 试（和 Python 版一样，顺便看解释器在沙箱里读不读得到）；unshare 的序幕本身要 Python
+    // 能用 Python 就拿 Python 试（顺便看解释器在沙箱里读不读得到）；unshare 的序幕本身要 Python
     let py_exe = python_known();
     let (argv, reads) = match &py_exe {
         Some(p) => (vec![p.clone(), "-c".into(), "pass".into()], reads_of("python", p)),
@@ -571,7 +586,7 @@ const ETC_KEEP: [&str; 21] = [
 
 static SECRET: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)KEY|TOKEN|SECRET|PASSW|CREDENTIAL|^OSA_").unwrap());
 
-/// 环境变量：去掉密钥和服务自己的设置（同 computer/host.py 的 _env），再换上沙箱的 HOME 和临时目录
+/// 环境变量：去掉密钥和服务自己的设置（同 computer/host.rs），再换上沙箱的 HOME 和临时目录
 pub fn env_of(tmp: &Path) -> Vec<(String, String)> {
     let tmp = tmp.to_string_lossy().into_owned();
     let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !SECRET.is_match(k)).collect();

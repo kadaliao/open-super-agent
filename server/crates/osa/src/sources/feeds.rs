@@ -1,4 +1,10 @@
-//! 订阅源有新文章：RSS 2.0 / RSS 1.0 / Atom / JSON Feed。对应 osa/sources/feeds.py（说明见那里）。
+//! 订阅源有新文章：RSS 2.0 / RSS 1.0 / Atom / JSON Feed。
+//!
+//! 隔一段时间抓一次，和上次比，新的条目一条一个事件。state 里只记看到过的条目 id（哈希过，最多 MAX_SEEN 个），很小。
+//! - 网址填成网站首页也行：页面里写了订阅源地址（<link rel="alternate" type="application/rss+xml">）就照着去抓。
+//! - 有的订阅源 XML 写得不规范：开头有 BOM、空行或者 PHP 的警告，用了 &nbsp; 这类 HTML 实体，有裸的 &。
+//!   先去掉开头的杂物再解析；解析不了的把实体和控制字符修一修再试一次。
+//! - 不用会解析外部实体的 XML 库：ElementTree 不去取外部实体，DOCTYPE（里面能定义实体）也先整段去掉。
 
 use super::util::{self, FetchErr, oneline, short, text_of};
 use crate::py;

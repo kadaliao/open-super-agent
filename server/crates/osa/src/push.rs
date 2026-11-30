@@ -1,8 +1,8 @@
-//! 手机推送（Web Push）：没人开着页面时，需要你处理的事推送到已订阅的设备。对应 osa/push.py。
+//! 手机推送（Web Push）：没人开着页面时，需要你处理的事推送到已订阅的设备。
 //!
-//! VAPID 私钥（PEM，PKCS8）存在 settings 表的 vapid 一行（原样的文字，和 Python 版同一把）；
+//! VAPID 私钥（PEM，PKCS8）存在 settings 表的 vapid 一行（换了的话，已经订阅的设备都要重新订阅）；
 //! 消息按 RFC 8291（aes128gcm）加密，VAPID 按 RFC 8292 签名。推送服务返回 404 / 410 的订阅直接删掉。
-//! 推送服务是自签证书时（测试、内网），SSL_CERT_FILE 指向的证书也信任（和 Python 的 httpx 一样）。
+//! 推送服务是自签证书时（测试、内网），SSL_CERT_FILE 指向的证书也信任。
 
 use crate::db::{self, RowExt};
 use crate::web::{ApiError, Body, Res, ok};

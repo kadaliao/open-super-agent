@@ -1,4 +1,10 @@
-//! Worker 的电脑工具。对应 osa/computer/tools.py（说明见那里）。schema 取自 Python 版导出的 assets（逐字一样）。
+//! Worker 的电脑工具。schema 在 assets/schemas.json。
+//!
+//! computer_* 截的是自己窗口里的页面、按页面坐标点击，动作之后自动附上新截图，模型马上能看到结果。
+//! 本机电脑（host.rs）的工具说明和提示词不一样：文件只在工作文件夹里，终端默认没有；
+//! 上传文件、写文件、提交、终端命令按确认规则先问用户（_confirm，规则见 approvals.decide）。
+//! 本机（或者任务派到的你的 Mac）给了屏幕权限时还有 desktop_* 工具：看整个屏幕、用真实的鼠标键盘操作别的 App（_desktop，见 host.rs）。
+//! 派到你的 Mac 上的任务用那台 Mac（computer.current()），别的用共用电脑。
 
 use super::base::{Computer, ComputerError, HOSTS, SHELL_MAX_S};
 use super::current;

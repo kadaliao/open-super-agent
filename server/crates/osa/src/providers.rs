@@ -1,4 +1,4 @@
-//! 模型服务：一个兼容 OpenAI 的接口地址，加一个密钥。对应 osa/providers.py。
+//! 模型服务：一个兼容 OpenAI 的接口地址，加一个密钥。
 //!
 //! config.yaml 的 providers 是默认值；界面里添加或改过的存在 settings 表的 providers 一行，密钥存进保险库（LLM_KEY_<名字>）。
 //! 调用自己发 HTTP：流式按 SSE 一块块解析。重试和 openai SDK 一样：连不上、408/409/429/5xx 最多再试 5 次，
@@ -174,7 +174,7 @@ pub fn public() -> Vec<Value> {
 }
 
 // ---------- 调用 ----------
-/// 调模型出的错（Python 版是 openai 的异常）
+/// 调模型出的错
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: Option<u16>,

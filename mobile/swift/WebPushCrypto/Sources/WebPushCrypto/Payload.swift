@@ -1,6 +1,6 @@
 import Foundation
 
-/// 服务器推送的内容（osa/push.py 的 send）：标题、正文、点开打开的站内地址、合并用的 tag、待确认数。
+/// 服务器推送的内容（server 的 push.rs）：标题、正文、点开打开的站内地址、合并用的 tag、待确认数。
 public struct PushPayload: Equatable {
     public let title: String
     public let body: String

@@ -1,12 +1,12 @@
-//! 远程应用的 OAuth 授权。对应 osa/mcp_hub.py 的 OAuth 部分，加上它用的官方 SDK（mcp.client.auth.OAuthClientProvider）的流程：
+//! 远程应用的 OAuth 授权，流程和官方 Python SDK（mcp.client.auth.OAuthClientProvider）一样：
 //!
 //! 收到 401 → 查受保护资源的元数据（RFC 9728）→ 查授权服务器的元数据（RFC 8414 / OIDC）→ 动态注册（RFC 7591，
 //! 用户自己建了客户端的不注册）→ 授权码 + PKCE（弹窗里登录，回调带回授权码）→ 换令牌 → 重发请求。令牌过期前先刷新。
-//! osa 在 SDK 上改的几处照搬：Slack 的令牌接口（出错也回 200、token_type 是 user）、Notion（Basic 认证时请求体不带 client_id）、
+//! 和 SDK 不一样的几处：Slack 的令牌接口（出错也回 200、token_type 是 user）、Notion（Basic 认证时请求体不带 client_id）、
 //! 清单写了 scope 就只要这些、授权地址带参数时（腾讯文档）SDK 拼出两个 ?、额外的授权参数（Google 的 access_type）、
 //! 重启后刷新前先查令牌地址（flomo）、滴答清单的 issuer 结尾斜杠。
 //!
-//! 令牌和动态注册得到的客户端整个存成保险库里的一条（OAUTH_<应用名>），JSON 的样子和 Python 版一样：
+//! 令牌和动态注册得到的客户端整个存成保险库里的一条（OAUTH_<应用名>），JSON 的样子不要改（已经存着的还要能读）：
 //! {"tokens": {...}, "expires_at": 时间或 null, "client": {...}}，换版本不用重新登录。
 
 use crate::i18n::Later;

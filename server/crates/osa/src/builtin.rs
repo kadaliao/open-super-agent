@@ -1,6 +1,6 @@
-//! 内置工具的注册。顺序就是给模型的顺序，别随手调换：换了模型服务的前缀缓存就不命中了。对应 osa/builtin.py。
+//! 内置工具的注册。顺序就是给模型的顺序，别随手调换：换了模型服务的前缀缓存就不命中了。
 //!
-//! schema、where、gated、parallel、describe 都取自 Python 版导出的 assets/schemas.json（逐字一样）；
+//! schema、where、gated、parallel、describe 都在 assets/schemas.json 里（直接改那个文件）；
 //! 每个工具怎么跑写在各自的模块里（tool_xxx），这里只把它们按顺序登记上。
 
 use crate::registry::{Call, Context, Out, ROUTER, Tool};
@@ -25,7 +25,7 @@ fn sandbox_quick(_: &Value) -> bool {
     !crate::sandbox::place(true).is_empty()
 }
 
-/// 参数里的文字（没给是空的），和 Python 的 str(a.get(k) or "") 一样
+/// 参数里的文字（没给是空的）
 pub fn arg_s(a: &Value, k: &str) -> String {
     if py::truthy(&a[k]) { py::str_of(&a[k]) } else { String::new() }
 }

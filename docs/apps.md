@@ -158,7 +158,7 @@ connect:
 | 键 | 必填 | 说明 |
 |---|---|---|
 | `title` | ✓ | 显示的名字 |
-| `category` | ✓ | 分类：`notes` 笔记与文档、`mail` 邮件与日历、`files` 文件、`tasks` 任务与协作、`design` 设计、`dev` 开发、`web` 搜索与网页、`life` 生活。要加新分类，改 `osa/catalog/__init__.py` 里的 `CATEGORIES` |
+| `category` | ✓ | 分类：`notes` 笔记与文档、`mail` 邮件与日历、`files` 文件、`tasks` 任务与协作、`design` 设计、`dev` 开发、`web` 搜索与网页、`life` 生活。要加新分类，改 `server/crates/osa/src/catalog/mod.rs` 里的 `CATEGORIES` |
 | `by` | ✓ | 谁做的这个 MCP：“××官方”或“社区” |
 | `desc` | ✓ | 卡片上的一句话 |
 | `connect` | ✓ | 连接模板，见下面 |
@@ -199,7 +199,7 @@ connect:
 | `url`、`headers`、`oauth` | 远程应用用。`headers` 的值都要是文字。`oauth` 写 `true`，或者写 `client_id`、`client_secret`、`scope`、`params`（见上面） |
 | `command`、`args`、`env` | 本机运行的应用用。数字要加引号，比如 `'993'` |
 
-`check` 目前有 `imap`（邮箱先试登录一次），用法见 [`checks.py`](../osa/catalog/checks.py)。需要别的检查时，在那里加一个函数。
+`check` 目前有 `imap`（邮箱先试登录一次），用法见 [`checks.rs`](../server/crates/osa/src/catalog/checks.rs)。需要别的检查时，在那里加一个函数。
 
 ## 英文文案
 
@@ -270,14 +270,14 @@ icon:
 4. 检查清单：
 
    ```bash
-   uv run python -m osa.catalog
+   (cd server && cargo build) && server/target/debug/osa-server check
    ```
 
    有问题会列出是哪个文件、哪一行或哪个字段。有错的清单会被跳过，不影响其他应用。
 
 ## 提 PR
 
-1. 把清单从 `data/apps/` 移到 `osa/catalog/apps/`，再跑一次 `uv run python -m osa.catalog`（CI 里也会跑）。
+1. 把清单从 `data/apps/` 移到 `osa/catalog/apps/`，跑 `python3 server/scripts/dump_catalog.py` 把它编进程序，再检查一次（CI 里也会跑）。
 2. 在 `CHANGELOG.md` 的 `[未发布]` 里加一行。
 3. PR 里附上连接成功的截图和一段实际对话。
 

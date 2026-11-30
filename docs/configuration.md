@@ -283,7 +283,7 @@ computer:
 - 桌面 App 独立运行时：**本机**（这台 Mac）、**Docker 沙盒**（`local`）、**云电脑**（`instabox`）三选一，默认本机。
 - 服务器上：**Docker 沙盒**、**云电脑** 二选一。服务器从不用它自己当电脑：Bot 在服务器上直接开浏览器、执行命令太危险
   （服务器多半用 root 跑，Chrome 还得关掉自己的沙箱）。`config.yaml` 里写了 `host` 也会换成 Docker 沙盒或云电脑；
-  `host` 只在你自己的 Mac 上有（桌面 App 独立运行，或者在 Mac 上直接 `uv run`）。
+  `host` 只在你自己的 Mac 上有（桌面 App 独立运行，或者在 Mac 上直接跑 `osa-server`）。
   要用你自己 Mac 上才有的东西，让 Bot 把那个任务派到你的 Mac（见下面“派任务到你的 Mac”），而不是换电脑。
 - 云电脑要 Instabox 的 API Key：第一次选时在这一页填（“填 API Key”），服务先试一下能不能用，能用才加密存进保险库（名字 `INSTABOX_API_KEY`）；
   这里填的优先，没填用环境变量 `INSTABOX_API_KEY`。换了 Key（可能是另一个账号）会接着用那个账号里以前给这里建的机器。
@@ -297,7 +297,7 @@ computer:
 |---|---|
 | `instabox` | Firecracker 微虚拟机，电脑关机也照常跑；暂停时保留内存。需要权限为 `machines:write` 的 API key。 |
 | `local` | Docker 沙盒。服务直接跑在机器上时，服务自己建容器 `osa-computer`，数据在 `data/computers/shared`（环境变量 `OSA_COMPUTER_DATA` 可以换成命名卷）；用 Docker Compose 部署时是 compose 里常驻的 `computer` 容器，服务经 `OSA_COMPUTER_SOCKET` 指的 unix socket 找它，不碰 Docker，见 [Docker 部署](docker.md)。VNC 只监听容器内部、不映射到宿主机端口，由服务端经 `docker exec` 转发给浏览器。 |
-| `host` | 服务所在那台 Mac 上的浏览器（桌面 App，或者在自己 Mac 上直接 `uv run`、在浏览器里用）。服务器（Linux）上不能用。 |
+| `host` | 服务所在那台 Mac 上的浏览器（桌面 App，或者在自己 Mac 上直接跑 `osa-server`、在浏览器里用）。服务器（Linux）上不能用。 |
 
 **本机**（桌面 App 独立运行，或者 `backend: host`）：
 
@@ -310,7 +310,7 @@ computer:
 - 屏幕和鼠标键盘（只有 macOS）：给 Open Super Agent 打开**辅助功能**（发鼠标键盘事件、读按钮上的字）和**屏幕录制**（截到别的 App 的窗口）
   两个权限后，Bot 还能看整个屏幕、用你的鼠标键盘操作这台 Mac 上的其他 App（微信、访达、备忘录、系统设置……，`desktop_*` 工具）。
   权限就是开关：没给就只用浏览器，电脑面板上列着还差哪几项和一个“去打开”按钮（打开后这里自己更新，系统提示“退出并重新打开”就照做）；不想要可以写 `host_desktop: false`。
-  自己用 `uv run` 跑时，权限给的是你启动它的那个终端。
+  自己直接跑 `osa-server` 时，权限给的是你启动它的那个终端。
   - 每个任务第一次用屏幕先弹卡片问你（`desktop`），对话里同意过的 10 分钟内不再问。在屏幕上点“发送 / 发布 / 提交 / 付款 / 购买 / 转账”这类按钮、
     在多行输入框（聊天软件、终端）里按回车也先问（`desktop_submit`）。点“总是允许”后不再问，可以在 设置 → 确认规则 里撤销。
   - Bot 在用屏幕时，你动一下鼠标或键盘它就自己停下（在 App 里点确认卡片、点“交还”不算），等你点“交还”再接着做，交还后它先重新看一眼屏幕。
@@ -373,8 +373,8 @@ Bot 算数、算日期、换单位、处理数据时不心算，而是跑一段�
   沙箱里只有系统目录（`/usr`、`/bin`、`/lib`……，`/etc` 只留 `passwd`、`hosts`、`ssl` 这些公开的文件）、工作文件夹和解释器，
   根目录下别的目录（`/root`、`/home`、`/opt`、`/var`、`/run`、`/tmp`……）都是空的，服务的代码和数据目录也看不到；不能联网（共用网络就能连本机上只对 127.0.0.1 开放的服务）。
   服务用 root 跑时这些尤其要紧：沙箱里虽然还是 root，但挂载全是只读、拿不到任何特权，也看不到别的进程。
-- 两边都拿不到名字里带 KEY、TOKEN、SECRET、PASSWORD 的环境变量；`HOME` 指到临时目录。python 用的是服务自己的 Python（带着它装的包），
-  node、bash 用这台机器上装的。
+- 两边都拿不到名字里带 KEY、TOKEN、SECRET、PASSWORD 的环境变量；`HOME` 指到临时目录。python 依次找 `OSA_PYTHON`、这台机器上的 `python3`，
+  都没有就用 uv 下载一份；node、bash 用这台机器上装的。
 - 都没有（Windows，或者容器里建不了命名空间）：没有 `quick_code`；`run_code` 只在有 Docker / Instabox 电脑时有，不然 Bot 会说明跑不了。
   本机电脑打开了终端时，Bot 可以改用 `computer_shell`（每条命令都要你确认）。
 
@@ -483,7 +483,7 @@ mcp_servers:
     subject: "mailto:you@example.com"   # 默认是项目的 GitHub 地址
   ```
 - **语音输入**用浏览器自带的识别：Safari（含 iPhone）直接可用；Chrome 要能连上 Google 的语音服务，连不上时会提示。不支持的浏览器不显示麦克风。
-- **演示一遍**最长 10 分钟（`osa/teach.py` 的 `MAX_S`），到时自动结束并生成草稿。
+- **演示一遍**最长 10 分钟（`teach.rs` 的 `MAX_S`），到时自动结束并生成草稿。
 
 ## 聊天软件
 
@@ -491,14 +491,14 @@ mcp_servers:
 
 ## 群聊
 
-不需要配置。限制：每个群 2–6 个 Bot，最多 50 个群；每一轮（用户的一条消息或一次任务交接）最多 8 次 Bot 发言（`osa/groups.py` 的 `MAX_TURNS`）。
+不需要配置。限制：每个群 2–6 个 Bot，最多 50 个群；每一轮（用户的一条消息或一次任务交接）最多 8 次 Bot 发言（`groups.rs` 的 `MAX_TURNS`）。
 群里的模型调用都记在各个 Bot 的 `router` 角色下。
 
 ## Bot 之间的私信
 
 不需要配置。Bot 可以私信另一个 Bot 请它帮忙（不用拉群），对方的回复会自动回到原来的对话。
 私信里提到的图片、文件会一起带过去，对话模型能看图的话，收信的 Bot 直接就能看到图。
-为了防止 Bot 之间来回停不下来，一串私信最多转 5 手（`osa/dm.py` 的 `MAX_DEPTH`），到了就停下来告诉你。每次回复都算用量。
+为了防止 Bot 之间来回停不下来，一串私信最多转 5 手（`dm.rs` 的 `MAX_DEPTH`），到了就停下来告诉你。每次回复都算用量。
 
 ## 记忆与资料库
 
@@ -598,24 +598,22 @@ memory:
   - 聊天软件连接会先停用：确认原来那台停掉以后，在 设置 → 聊天软件 里启用，不然两边抢同一个机器人。原来那台还开着的话，定时任务也会跑两遍。
   - 网页地址（设置 → 聊天软件 最下面）是原来那台的，换了域名记得改。
 - **不在备份里**：电脑（共用电脑里的文件、浏览器的登录状态），新机器按自己的设置开电脑；登录用的 `session.key`；日志。
-- 服务没有自己的守护进程时（直接 `uv run uvicorn`），重启是重新执行同样的命令；`--reload` 开发模式下要手动重启。
+- 服务没有自己的守护进程时（直接跑 `osa-server`），重启是重新执行同样的命令。
 
-命令行（服务开着也能导出；恢复在下次启动时生效）：
+命令行只能导出（服务开着也行），恢复在网页上做：
 
 ```bash
-OSA_BACKUP_PASSPHRASE=… osa-server backup export -o ~/backups   # Rust 版（Docker 镜像、桌面 App 里的服务）：只能导出，恢复在网页上做
-uv run python -m osa.backup export -o ~/backups          # Python 版：会问口令；或者设 OSA_BACKUP_PASSPHRASE
-uv run python -m osa.backup restore ~/backups/osa-backup-20261106-0835.osabak
+OSA_BACKUP_PASSPHRASE=… osa-server backup export -o ~/backups
 ```
 
 命令行要和服务用同样的环境变量（`OSA_CONFIG`、`OSA_VAULT_KEY`），主密钥对不上时会拒绝，免得备份里带不上密钥。
 每天定时备份，可以在 crontab 里写：
 
 ```bash
-0 3 * * * cd /opt/osa/app && OSA_BACKUP_PASSPHRASE=… .venv/bin/python -m osa.backup export -o /opt/osa/backups
+0 3 * * * cd /path/to/open-super-agent && OSA_BACKUP_PASSPHRASE=… server/target/release/osa-server backup export -o /path/to/backups
 ```
 
-放在 nginx 后面时，网页上传的备份受 `client_max_body_size` 限制；备份比它大，就调大它，或者用命令行恢复。
+放在 nginx 后面时，网页上传的备份受 `client_max_body_size` 限制；备份比它大，就调大它。
 
 ## 登录
 
@@ -629,8 +627,8 @@ uv run python -m osa.backup restore ~/backups/osa-backup-20261106-0835.osabak
 - 不管开没开登录，别的网站发来的 WebSocket 和写请求（包括 webhook）都会被拒绝：浏览器会带上那个网站的地址（Origin），所以你在浏览器里打开的网页没法替你给 Bot 发消息、点确认。curl、脚本和 webhook 服务发来的请求不带这个，不受影响。
 - **没设密码时，只接受用这些地址访问**：`localhost`、IP 地址（`127.0.0.1`、`192.168.x.x`、Tailscale 的 `100.x.x.x`）、`*.local`、`*.ts.net`。用别的名字访问（比如局域网里的机器名、自己的域名）会看到“没有放行这个地址”，在 `config.yaml` 的 `server.allowed_hosts` 里加上它（支持 `*.example.com`），或者用环境变量 `OSA_ALLOWED_HOSTS`；更好的办法是设 `OSA_PASSWORD`，设了密码就不检查这一项。这一条是为了防 DNS rebinding：别人把自己的域名解析到 127.0.0.1，你一打开他的网页，他就能借你的浏览器读写本机的服务。事件自己的地址（`/hooks/<随机密钥>`）和设了 `OSA_WEBHOOK_TOKEN` 时的旧地址不受这一条限制。
 - 会话签名用的密钥在 `data/session.key`（权限 600）。改密码或删掉这个文件，所有设备都要重新登录。
-- 放在反向代理（Caddy、nginx）后面时，启动 uvicorn 要加 `--proxy-headers --forwarded-allow-ips 127.0.0.1`，
-  这样限速按真实 IP 计算，cookie 也会带上 `Secure`。
+- 放在反向代理（Caddy、nginx）后面时，从本机连过来的代理转发的真实 IP 直接认：限速按它计算，cookie 也会带上 `Secure`。
+  代理在别的容器或机器上时，设环境变量 `FORWARDED_ALLOW_IPS=*`（端口不要再对外开放，不然谁都能冒充 IP）。
 
 ## 服务器锁和演示模式
 
@@ -680,11 +678,11 @@ security:
 服务只监听本机，由 Tailscale 提供 HTTPS：
 
 ```bash
-uv run uvicorn osa.server:app --port 8765
+osa-server --port 8765
 tailscale serve --bg --https=8443 8765     # 访问 https://<机器名>.<tailnet>.ts.net:8443
 ```
 
-如果改用 `--host 0.0.0.0` 直接访问，地址必须写 `http://`。浏览器自动升级成 https 时，服务端会报 `Invalid HTTP request`。
+如果改用 `--host 0.0.0.0` 直接访问，地址必须写 `http://`，服务本身不支持 https。
 
 ## 部署到公网服务器
 
@@ -694,7 +692,7 @@ tailscale serve --bg --https=8443 8765     # 访问 https://<机器名>.<tailnet
 服务仍然只监听本机，由 Caddy 之类的反向代理提供 HTTPS：
 
 ```bash
-OSA_PASSWORD=... uv run uvicorn osa.server:app --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
+OSA_PASSWORD=... osa-server --host 127.0.0.1 --port 8765
 ```
 
 ```caddyfile

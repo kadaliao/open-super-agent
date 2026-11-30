@@ -1,4 +1,4 @@
-//! osa 自己的事件：后台任务失败了。对应 osa/sources/system.py。
+//! osa 自己的事件：后台任务失败了。
 
 use super::util::short;
 use crate::py;

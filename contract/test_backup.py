@@ -1,19 +1,35 @@
-"""备份：导出 → 上传 → 确认 → 服务自己重启后换上备份里的数据。备份文件 Python 版也解得开（两个版本格式一样）。"""
+"""备份：导出 → 上传 → 确认 → 服务自己重启后换上备份里的数据。
+备份文件的格式不能变（以前导出的还要能恢复），所以这里按格式另写一份解密，不用服务自己的。"""
 import base64
-import subprocess
-import sys
+import io
+import json
+import struct
 import time
 import zipfile
 
 import httpx
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-from conftest import ROOT, until
+from conftest import until
 
 PASS = "correct horse battery"
 
 
 def b64(s: str) -> str:
     return base64.b64encode(s.encode()).decode()
+
+
+def decrypt(data: bytes, passphrase: str) -> bytes:
+    """格式见 server/crates/osa/src/backup.rs 开头。"""
+    start = data.index(b"\n", len(b"OSABAK1\n")) + 1
+    ad, body = data[:start], data[start:]
+    head = json.loads(ad.split(b"\n")[1])
+    prefix, size = base64.b64decode(head["nonce"]), head["chunk"] + 16
+    kdf = Scrypt(salt=base64.b64decode(head["salt"]), length=32, n=head["n"], r=head["r"], p=head["p"])
+    aes = AESGCM(kdf.derive(passphrase.encode()))
+    chunks = [body[i:i + size] for i in range(0, len(body), size)]
+    return b"".join(aes.decrypt(prefix + struct.pack(">IB", i, i == len(chunks) - 1), c, ad) for i, c in enumerate(chunks))
 
 
 def test_export_restore_restart(srv):
@@ -31,15 +47,7 @@ def test_export_restore_restart(srv):
     data = r.content
     assert data.startswith(b"OSABAK1\n")
 
-    # Python 版的 decrypt 解得开（格式一样）
-    f = srv.tmp / "b.osabak"
-    f.write_bytes(data)
-    out = srv.tmp / "b.zip"
-    subprocess.run([sys.executable, "-c", "import sys; from osa.backup import decrypt; from pathlib import Path; "
-                    "decrypt(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])", str(f), str(out), PASS],
-                   cwd=ROOT, check=True, env={"OSA_CONFIG": str(srv.tmp / "config.yaml"), "OSA_DATA_DIR": str(srv.tmp / "pydata"),
-                                              "PATH": "/usr/bin:/bin"})
-    names = zipfile.ZipFile(out).namelist()
+    names = zipfile.ZipFile(io.BytesIO(decrypt(data, PASS))).namelist()
     assert {"backup.json", "secrets.json", "osa.db"} <= set(names)
 
     gone = srv.make_bot("AfterBackup")   # 恢复后应该没有了

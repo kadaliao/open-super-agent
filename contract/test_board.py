@@ -1,12 +1,10 @@
-"""需求看板和项目（只有 Rust 版有）：项目、卡片、列由任务算出来、开始/完成/取消、移项目重新编号、搜索筛选归档、board 事件。"""
+"""需求看板和项目：项目、卡片、列由任务算出来、开始/完成/取消、移项目重新编号、搜索筛选归档、board 事件。"""
 import time
 
-import pytest
 
-from conftest import IMPL, idle, until
+from conftest import idle, until
 from fakellm_http import Call
 
-pytestmark = pytest.mark.skipif(IMPL != "rust", reason="看板只做在 Rust 版")
 
 
 def card(srv, nid: int) -> dict:

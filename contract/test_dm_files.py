@@ -72,7 +72,7 @@ def test_dm_carries_mentioned_images(srv, fake, ws):
 
 def test_dm_passes_images_on(srv, fake, ws):
     """收到图的 Bot 再转给下一个 Bot，图还在；只写编号（没有路径的图片）也行。"""
-    first, second, third = srv.make_bot("First"), srv.make_bot("Second"), srv.make_bot("Third")
+    first, _, _ = srv.make_bot("First"), srv.make_bot("Second"), srv.make_bot("Third")
     pic = {k: v for k, v in upload(srv, 40, "chat.png").items() if k != "path"}
     fake.script("router:First", Call("message_bot", {"to": "Second", "text": f"看看 {pic['media']}"}), "转了", "好了")
     fake.script("router:Second", Call("message_bot", {"to": "Third", "text": f"你来看 {pic['media']}"}), "再转", "Third 看过了")

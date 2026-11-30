@@ -1,7 +1,19 @@
-//! 你的 Mac：连着服务器的桌面 App 可以让服务器上的 Bot 把任务派到它所在的 Mac 上做。对应 osa/computer/link.py（说明见那里）。
+//! 你的 Mac：连着服务器的桌面 App 可以让服务器上的 Bot 把任务派到它所在的 Mac 上做。
 //!
-//! Mac 上的小程序（agent.rs，旧版 App 里是 Python 的 agent.py）主动连到 /api/computer/link，令牌在 Authorization: Bearer 里。
+//! Mac 上的小程序（agent.rs）主动连到 /api/computer/link，令牌在 Authorization: Bearer 里。
 //! 消息是 JSON：服务器发 {"id", "op", "args"}，Mac 回 {"id", "result"} 或 {"id", "error", "kind"}；Mac 连上先发 {"type": "hello", ...}。
+//!
+//! App 在 Mac 上起一个小程序（agent.rs），它主动连到这里的 /api/computer/link，服务器把这个任务的电脑操作（Bot 的 Chrome、
+//! 整个屏幕、工作文件夹里的文件，那台 Mac 打开了终端的话还有终端）经这条连接交给它在 Mac 上做。
+//!
+//! - 凭据：在 Mac 的 App 里点“允许派任务到这台 Mac”，服务器发一个随机令牌，网页交给 App，App 在 Mac 上弹窗问你同意后存进钥匙串。
+//!   这里只存令牌的 SHA-256。在电脑面板里移除、或者在 Mac 的菜单栏里停止，令牌就作废。
+//! - 可以同时连好几台（你在几台电脑上都开着 App）；同一台断线重连时换成新连接。
+//! - 每台一行 computer_links：名字（那台 Mac 的电脑名，连上时更新）、终端开没开（shell，默认关，电脑面板里每台单独开）、
+//!   device（那台 Mac 的编号，硬件 UUID 的哈希，连上时报的）。同一台 Mac 换了令牌再连上来（重新允许、装了另一份 App），
+//!   旧的那几行删掉、旧令牌作废：一台 Mac 只占一行（旧版 App 不报编号，这时不去重）。
+//! - 消息是 JSON：服务器发 {"id", "op", "args"}，Mac 回 {"id", "result"} 或 {"id", "error", "kind"}；Mac 连上先发 {"type": "hello", ...}。
+//!   截图、文件用 base64。
 
 use super::base::{ComputerError, R};
 use crate::db::{self, RowExt};

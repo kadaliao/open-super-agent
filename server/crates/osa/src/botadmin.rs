@@ -1,5 +1,18 @@
 //! Bot 管理 Bot：查看、新建、修改、删除（Router 的 get_bot / create_bot / update_bot / delete_bot 工具）。
-//! 对应 osa/botadmin.py（谁能做什么、确认、结果怎么回到对话，见那里的说明）。
+//!
+//! 谁能做什么：
+//! - 主 Bot 管所有 Bot：查看、新建、修改（包括它自己）、删除（不能删主 Bot，也就是不能删它自己）。
+//! - 别的 Bot 只有 update_bot，只能改它自己；要新建、删除或改别的 Bot，私信主 Bot（提示词里写着）。
+//! 确认：
+//! - 新建、修改、删除每次都先弹卡片（不能“总是允许”），卡片在发起的 Bot 的私聊里，同意才做；查看不用确认。
+//!   修改的卡片上有职责的改动（删掉的划掉、加上的标出来），删除的卡片上写着会一起删掉什么。
+//! - 和画图一样不让 Router 干等：工具马上返回，卡片和改动在后台进行；用户也能在对话里说“建吧”（resolve_approval）。
+//! - 等确认的时候情况可能变了（同名的建了、要改的 Bot 被删了），同意后按原来的参数再检查一遍才做。
+//! 结果：
+//! - 做成了在调用的那个对话里记一条（kind=bot_created / bot_updated / bot_deleted，界面上能点过去），侧栏马上变。
+//! - 有了结果（做成、用户没同意、没做成）就叫醒发起的 Bot 在那个对话里接着说一轮（dm.wake，kind=botadmin），它才知道结果，
+//!   好去做答应过的事（比如私信新 Bot 交代事情）。用户没同意又没附意见、也没有 Bot 等着的，不叫醒。
+//!   是别的 Bot 私信托它做的，那一轮的回复不当场送回，等有了结果，叫醒的这一轮的回复作为回信送回去（同 dispatch）。
 
 use crate::db;
 use crate::dm::{self, Turn, Woke};
@@ -20,7 +33,7 @@ pub const CARD_LIMIT: usize = 12000;
 
 pub const TOOLS: [&str; 4] = ["get_bot", "create_bot", "update_bot", "delete_bot"];
 
-/// 主 Bot 四个都有；别的 Bot 只有 update_bot（只能改自己）。schema 取自 Python 版导出的
+/// 主 Bot 四个都有；别的 Bot 只有 update_bot（只能改自己）。schema 在
 pub fn tools_for(bot: &Value) -> Vec<Value> {
     let s = crate::assets::schemas();
     let k = if bot["is_primary"] == true { "botadmin_primary" } else { "botadmin_other" };

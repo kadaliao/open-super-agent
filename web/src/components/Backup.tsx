@@ -71,7 +71,7 @@ function Export({ info }: { info: Info }) {
       {err && <div className="error-line">{err}</div>}
       {done && <div className="ok-line small">{done}</div>}
       <p className="muted small">{tn('服务器上可以定时备份：{cmd}，口令放在环境变量 {env} 里。', {
-        cmd: <code>{t('python -m osa.backup export -o 目录')}</code>, env: <code>OSA_BACKUP_PASSPHRASE</code> })}</p>
+        cmd: <code>{t('osa-server backup export -o 目录')}</code>, env: <code>OSA_BACKUP_PASSPHRASE</code> })}</p>
     </section>
   )
 }

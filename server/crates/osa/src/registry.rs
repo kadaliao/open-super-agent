@@ -1,4 +1,17 @@
-//! 工具注册表：Router、Worker、小应用都从这里找工具；事件 on / emit；事件来源。对应 osa/registry.py。
+//! 工具注册表：Router、Worker、小应用都从这里找工具；事件 on / emit；事件来源。
+//!
+//! - 一个工具一个 Tool：schema、怎么跑（run）、在哪些场合能用（where：router / worker / applet）、这一轮给不给模型（when）、
+//!   跑之前要不要按确认规则问用户（gated）。
+//! - 谁提供工具谁拿一个 Context 注册，每次注册返回一个 disposer，Context.dispose() 反向撤销全部注册，不留孤儿状态
+//!   （MCP 应用断开时就是这么把它的工具收走的）。
+//! - 事件也在这里：on(event, fn) / emit(event, …)。服务端用它把“页面变了”“小应用数据变了”广播给网页，
+//!   工具的实现不用知道有 WebSocket 这回事。
+//! - 事件来源：source(Source(...)) 登记一种“某件事发生了”的来源（收到 webhook、订阅源有新文章、网页变了……），
+//!   用户在 Bot 的“事件”里选它、填参数，事件来了 Bot 在后台处理一次。调度、过滤、派任务在 events.rs。
+//! - 没有进程内的插件：扩展 osa 用应用、技能、run_code，或者直接改仓库里的代码（加内置工具、加 sources/ 里的事件来源）。
+//!
+//! 还没迁过来的：电脑工具（computer/tools.rs，和任务、窗口、控制权绑得紧，自成一套）、Router 自己的几个（dispatch、cancel_task 这类
+//! 要改 Router 状态的）、botadmin（要弹卡片、叫醒 Bot）。它们仍由 Router / Worker 直接处理，注册表是最后一道。
 
 use crate::task::Task;
 use futures::future::BoxFuture;
@@ -130,7 +143,7 @@ impl Context {
         let name = tool.name.clone();
         let t = Arc::new(tool);
         let me = t.clone();
-        // Python 的 dict 覆盖同名键时位置不变
+        // 覆盖同名键时位置不变
         tools.insert(name.clone(), t);
         drop(tools);
         self.disposers.lock().push(Box::new(move || {
@@ -251,7 +264,7 @@ pub struct HookReq {
     pub query: std::collections::HashMap<String, String>,
 }
 
-/// 事件来源（对应 Python 版的 registry.Source）。写死的信息（标题、参数、场景、示例）在 meta 里，从 assets/sources.json 来
+/// 事件来源。写死的信息（标题、参数、场景、示例）在 meta 里，从 assets/sources.json 来
 pub struct Source {
     pub id: String,
     pub mode: &'static str,

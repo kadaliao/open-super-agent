@@ -12,7 +12,7 @@ export type Chat = {
   threads?: number       // 下面有几个讨论串：有的话对话顶上显示“讨论串”按钮
   unread?: number        // 你还没看过的 Bot 消息数（服务端算的，不含讨论串里的）；页面里用 store 的 unread
 }
-// 消息的附件（meta.attachments，见 osa/media.py）：path 是电脑里的文件，media 是存在服务端的图片（缩略图、给模型看）
+// 消息的附件（meta.attachments，见 server 的 media.rs）：path 是电脑里的文件，media 是存在服务端的图片（缩略图、给模型看）
 // mac：path 在你的哪台 Mac 上（派到 Mac 上的任务发的文件），没有就在共用电脑里
 export type Attachment = { name: string; size?: number; path?: string; media?: string; mime?: string; w?: number; h?: number; mac?: number }
 export type Message = {
@@ -141,7 +141,7 @@ export type Settings = {
   problem: string                         // 对话或后台任务的模型没法用的原因；能用是空
   language: 'zh' | 'en'                   // 界面语言
   // 服务器锁（local_exec 为 false：网页上不能让服务器执行任意命令）和演示模式，只能在服务器的 config.yaml 里改。旧版服务没有这一项
-  // exec / apps：策略表（osa/security.py），没写新键时按 local_exec / demo 推出来
+  // exec / apps：策略表（server 的 security.rs），没写新键时按 local_exec / demo 推出来
   security?: { local_exec: boolean; demo: boolean; exec?: 'host' | 'sandbox' | 'off'; apps?: 'any' | 'market' }
 }
 export type SearchHit = { kind: 'memory' | 'page'; ref: number; title: string; snippet: string; bot_id: number | null; sub: string; score: number }
@@ -225,7 +225,7 @@ export type MemoryList = { shared: Memory[]; own: Memory[]; work: Memory[]; dige
 export type Page = {
   id: number; bot_id: number | null; title: string; format: 'markdown' | 'html'; share_token: string | null; pinned: boolean
   task_id: number | null; created: number; updated: number; size: number; content?: string
-  app?: { tools: string[]; chat: boolean } | null   // 小应用的清单（见 osa/applets.py），普通页面没有
+  app?: { tools: string[]; chat: boolean } | null   // 小应用的清单（见 server 的 applets.rs），普通页面没有
 }
 export type Teach = { bot_id: number; started: number; note: string; max_s: number }
 export type TeachDraft = { bot_id: number; draft: { name: string; description: string; body: string }; steps: string[] }

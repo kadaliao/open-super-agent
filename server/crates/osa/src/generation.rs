@@ -1,5 +1,19 @@
 //! 画图、生成视频：按“配方”调各家的接口。代码里不写模型名和参数，都在配方里（osa/generation.yaml，config.yaml 的 generation 可以加、改）。
-//! 对应 osa/generation.py（配方的写法见那里的说明）。
+//!
+//! 配方（一条管一家的一类模型）：
+//! - 认模型：kind（image / video）、host（接口地址里的词，正则；也可以写服务的名字）、model（模型名正则，不分大小写）。按顺序找，第一条对上的算数。
+//!   服务的 /models 里没有的：offer 直接写模型名，list 写另一个列模型的地址（硅基流动的视频模型要 /models?type=video 才列出来）。
+//! - 能收什么：images（参考图最多几张）、frames（首帧、尾帧最多几张，视频用）、videos（参考视频最多几段）、total（加起来最多几个）、
+//!   need（至少要几个，比如 {images: 1} 是只能改图、{frames: 1} 是只能图生视频，refs 是参考图和参考视频加起来）、seconds（能选的时长：列表或 "2-15"）、
+//!   ratios / sizes（能选的画面比例；sizes 把比例换成接口要的尺寸）、image_url（参考图怎么给：data 是 base64，url 是临时公网地址）。
+//! - 怎么调：request（method、path、headers、json 或 form + files），带参考图时换成 edit（画图）。path 可以是相对接口地址的，
+//!   也可以写 ${origin}/... 用接口地址的协议和域名。异步的（视频）写 task（提交后从回包哪里取任务 id）和 poll（怎么查、什么状态算好、算失败、错误在哪）。
+//! - 结果在哪：result，回包里的路径（a.b.0.c），可以写好几个，第一个有值的算数；是网址就下载，否则当 base64。
+//! - 模板：值正好是 $名字 的换成变量（没有这个变量的整项去掉），字符串里的 ${名字} 换成文字；列表里写 {$each: media, as: {...}}
+//!   按每个参考素材展开一项（素材里有 url、type（image / video）、role（按 roles 换成接口的叫法））。
+//!   变量：model、prompt、seconds、ratio、size、id（任务 id）、image1…imageN、images（参考图列表）、media（全部素材）、origin。
+//!
+//! 参考视频大多只收公网网址：用 public_link() 给一个限时的签名地址（/pub/media/…），服务器的网页地址要能从外面打开。
 
 use crate::{config, memory, providers, py};
 use hmac::{Hmac, Mac};
@@ -90,7 +104,7 @@ pub fn recipe(kind: &str, provider: &str, model: &str) -> Option<Value> {
     None
 }
 
-// ---------- 单价：在 prices 模块（和 Python 版一样，这里只转一下） ----------
+// ---------- 单价：在 prices 模块（这里只转一下） ----------
 pub fn image_price(provider: &str, model: &str) -> Option<f64> {
     crate::prices::image_price(provider, model)
 }

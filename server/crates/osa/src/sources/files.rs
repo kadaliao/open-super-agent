@@ -1,4 +1,10 @@
-//! 文件夹里有新文件：下载、截图、发票、共享文件夹……只在 security.local_exec 的地方能用。对应 osa/sources/files.py。
+//! 文件夹里有新文件：下载、截图、发票、共享文件夹……只在 security.local_exec 的地方能用。
+//!
+//! 只在能从网页上让这台机器执行命令的地方能用（security.local_exec）：开了服务器锁的服务器不能让网页上的人
+//! 去翻服务器上的文件夹。
+//! 每次把文件夹看一遍，记下每个文件的大小和修改时间（state 里最多 MAX_FILES 个，多了只记最新的）。
+//! 新文件要连着两次看到的大小、修改时间都一样才报：下载、拷贝到一半的文件不报。隐藏文件和浏览器没下完的
+//! （.crdownload、.part……）不看。
 
 use crate::registry::Source;
 use crate::util::fnmatch;

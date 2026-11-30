@@ -20,7 +20,7 @@ final class WebPushCryptoTests: XCTestCase {
         XCTAssertEqual(String(data: plain, encoding: .utf8), "When I grow up, I want to be a watermelon")
     }
 
-    /// 服务器（osa/push.py）真的加密出来的一条，见 mobile/scripts/make-push-fixture.py
+    /// 服务器真的加密出来的一条（以前的 Python 版生成的，加密方式没变）
     func testDecryptsWhatTheServerSends() throws {
         let (keys, body, want) = try fixture()
         let payload = PushPayload.parse(try Aes128gcm.decrypt(body, keys: keys))

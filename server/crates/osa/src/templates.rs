@@ -1,7 +1,25 @@
-//! Bot 模板：把一个 Bot 的人设、头像、技能、要用的应用、定时任务打包成一个文件（.osabot.yaml），一键装出一个现成的助手。
-//! 对应 osa/templates.py（格式说明见那里）。内置模板编进二进制（assets/skills.json）。
+//! Bot 模板：把一个 Bot 的人设、头像、技能、要用的应用、定时任务打包成一个文件（.osabot.yaml），一键装出一个现成的助手。内置模板编进二进制（assets/skills.json）。
 //!
 //! 定时任务那几处要用 routines 模块（检查 trigger、建、删、导出时去掉密钥），在下面“定时任务”一节统一调用。
+//!
+//! 文件是 YAML（.osabot.yaml）：
+//!     osa_template: 1
+//!     name: 每日资讯助手
+//!     description: 一句话说明
+//!     avatar: {shape: star, color: "#f6c453"}
+//!     instructions: 人设和工作方式
+//!     apps: [exa, fetch]                      只写应用名，不带配置和密钥；装的时候列出来，没连的去应用页连
+//!     skills: [{name, description, body}]     可选 files（{相对路径: 文字}，技能带的脚本、参考资料）和 apps，见 docs/skills.md
+//!     routines: [{name, prompt, skill, trigger}]   trigger 和定时任务、事件的一样（once / daily / monthly / every / event）
+//!     en: {name, description, instructions, apps, skills: [{name, description, body}], routines: [{name, prompt}]}
+//!                                             可选：英文界面装的版本，只写要换的字段；skills、routines 按顺序和上面一一对应
+//!
+//! - 内置模板在 osa/templates/*.yaml；也可以从文件、链接装（别人分享的 /template/<token>、GitHub 上的文件）。
+//! - 导出、分享的是 Bot 现在的样子：它自己的技能，加上定时任务用到的共用技能。对话、记忆、资料库不带。
+//! - 装之前先完整检查一遍（parse），通过了才建 Bot、技能、定时任务，不会装到一半。定时任务可以选先暂停。
+//! - 模板里的人设、技能、定时任务都是给 Bot 的指令，来路不明的装之前要看一遍（预览里全列出来了）。
+//! - 用哪种语言在解析时定（parse 按当前界面语言）：英文界面把 en: 盖上去，预览和装的都是英文的；
+//!   定时任务的 skill 跟着换成同一位置的英文技能名。导出、分享的模板没有 en:，原样装。
 
 use crate::db::{self, RowExt};
 use crate::server::broadcast;
@@ -286,6 +304,51 @@ pub fn builtin() -> Vec<Value> {
         }
     }
     out
+}
+
+/// `osa-server check`：检查内置模板，中英文两个版本都检查。都没问题返回 true
+pub fn check_all() -> bool {
+    let market = catalog::items();
+    let strs = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().map(py::str_of).collect() };
+    let mut good = true;
+    for (stem, text) in skills::bundled::templates() {
+        for lang in i18n::LANGS {
+            let t = match parse(&text, Some(lang)) {
+                Ok(t) => t,
+                Err(e) => {
+                    println!("✗ {stem}.yaml {lang} {e}");
+                    good = false;
+                    continue;
+                }
+            };
+            let apps = strs(&t["apps"]);
+            let missing: Vec<&String> = apps.iter().filter(|a| !market.contains_key(*a)).collect();
+            if !missing.is_empty() {
+                println!("✗ {stem}.yaml {lang} 应用市场里没有：{missing:?}");
+                good = false;
+                continue;
+            }
+            let each = |list: &str, key: &str| -> Vec<String> { t[list].as_array().into_iter().flatten().map(|x| s_of(&x[key])).collect() };
+            let mut words = vec![s_of(&t["instructions"])];
+            words.extend(each("skills", "body"));
+            words.extend(each("routines", "prompt"));
+            let mut notes = vec![];
+            let extra: Vec<String> = skills::app_refs(&words.join(" ")).into_iter().filter(|a| market.contains_key(a) && !apps.contains(a)).collect();
+            if !extra.is_empty() {
+                notes.push(format!("提到了 @{}，但没写进 apps", extra.join("、@")));
+            }
+            words.extend([s_of(&t["name"]), s_of(&t["description"])]);
+            words.extend(each("skills", "name"));
+            words.extend(each("skills", "description"));
+            words.extend(each("routines", "name"));
+            if lang == "en" && words.join(" ").chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
+                notes.push("英文版里还有中文：没写 en:，或者 en: 里漏了字段".into());
+            }
+            let notes = if notes.is_empty() { String::new() } else { format!("（{}）", notes.join("；")) };
+            println!("✓ {stem}.yaml {lang} {}{notes}", s_of(&t["name"]));
+        }
+    }
+    good
 }
 
 pub fn builtin_text(tid: &str) -> Result<String, String> {

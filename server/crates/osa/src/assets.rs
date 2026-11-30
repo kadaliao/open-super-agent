@@ -1,4 +1,4 @@
-//! 编进二进制的数据：从 Python 版导出的工具 schema、服务商列表（server/scripts/dump_assets.py 生成）。
+//! 编进二进制的数据：工具 schema、服务商列表（assets/schemas.json，直接改）。顺序、措辞别随手动：它们在发给模型的请求里，改了前缀缓存会失效一次。
 
 use serde_json::Value;
 use std::sync::LazyLock;

@@ -46,10 +46,10 @@
 2. 把它回复里的 token（像 `123456789:AAH…`）贴到 设置 → 聊天软件 → Telegram，选好和谁对话，点连接。
 3. 页面上出现 6 位配对码和“在 Telegram 里打开”按钮。点按钮会打开你的机器人并自动带上配对码，按“开始”就配好了；也可以直接把配对码发给它。
 
-服务器在国内的话连不上 Telegram，要给 open-super-agent 设置代理环境变量（httpx 会自动使用）：
+服务器在国内的话连不上 Telegram，要给 open-super-agent 设置代理环境变量：
 
 ```bash
-HTTPS_PROXY=http://127.0.0.1:7890 uv run uvicorn osa.server:app --port 8765
+HTTPS_PROXY=http://127.0.0.1:7890 osa-server --port 8765
 ```
 
 **同一个 token 只能一处在用。** 两台服务器（比如本机和公网服务器）连同一个机器人会互相顶掉，状态显示“这个机器人在别处也在收消息”。

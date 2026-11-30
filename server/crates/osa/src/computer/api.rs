@@ -1,5 +1,4 @@
-//! 电脑的接口：右栏的电脑面板、接手 / 交还、Instabox 的机器和 API key、看哪个任务、VNC 画面转发、资料库里电脑里的文件。
-//! 对应 osa/server.py 里电脑和文件那两段，加上你的 Mac（/api/computer/links、/api/computer/macs…、/api/computer/link）。
+//! 电脑的接口：右栏的电脑面板、接手 / 交还、Instabox 的机器和 API key、看哪个任务、VNC 画面转发、资料库里电脑里的文件。 里电脑和文件那两段，加上你的 Mac（/api/computer/links、/api/computer/macs…、/api/computer/link）。
 
 use super::base::{Computer, Vnc};
 use super::{HOSTS, get, public_state};

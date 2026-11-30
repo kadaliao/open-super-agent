@@ -1,4 +1,4 @@
-//! 会话记忆：SQLite 持久化。对应 osa/memory.py。
+//! 会话记忆：SQLite 持久化。
 //!
 //! Inline & Spill：最近 N 条消息直接放进上下文，更早的只留 ID + 摘要行；Chain of Recall：模型可用 recall(id) 按需取回原文。
 
@@ -247,7 +247,11 @@ fn pick_images(recent: &[Row], limit: usize, me: Option<i64>) -> HashSet<(i64, S
     out
 }
 
-/// 组装给 Router 的历史消息（见 memory.py 的 context）
+/// 组装给 Router 的历史消息。viewer 是群聊里正在发言的 Bot：它自己的回复保持 assistant，
+/// 别的 Bot 的发言、任务和交接都换成带名字的通知；私聊时 viewer 为空。
+/// me 是正在发言的 Bot（私聊也给），Bot 之间的私信按它的角度写成“谁私信了你 / 你回了谁”。
+/// 讨论串：上级对话到被回复的那条消息为止，接着是讨论串里的消息（见 THREAD_NOTE）。
+/// images：模型能看图时最多带几张图片（最近的，见 pick_images），带上的那几条消息的 content 是文字加图片的列表
 pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize) -> Vec<Value> {
     let n = crate::config::get_i64("memory.inline_messages", 20).max(1) as usize;
     let (rows, split, root) = context_rows(chat_id);
@@ -463,7 +467,7 @@ fn is_peak(ts: f64) -> bool {
         .unwrap_or(false)
 }
 
-/// 这次模型调用是谁、在哪个对话里发起的（Python 的 WHO ContextVar）
+/// 这次模型调用是谁、在哪个对话里发起的
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Who {
     pub bot_id: Option<i64>,

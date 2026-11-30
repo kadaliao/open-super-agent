@@ -1,4 +1,4 @@
-# 内置的 Bot 模板。格式见 osa/templates.py
+# 内置的 Bot 模板。格式见 docs/templates.md
 osa_template: 1
 name: 项目观察员
 description: 每周一汇总你关注的 GitHub 项目：新版本、重要的 issue 和 PR

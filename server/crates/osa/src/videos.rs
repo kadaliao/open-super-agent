@@ -1,5 +1,13 @@
 //! 对话里生成视频：Router 的 generate_video 工具。各家接口怎么调按配方（generation.yaml），这里管流程。
-//! 对应 osa/videos.py（流程见那里的说明）。
+//!
+//! - 用设置 → 模型 → 生成视频 里选的模型（settings 表的 video_model）。带了首帧、参考图、参考视频时，选的那个收不了就换一个能收的
+//!   （排序按配方的 prefer.video）。一个都没有就照实说。
+//! - 要花钱、要几分钟：和画图一样默认先弹确认卡片（approvals.ASK）。同意后在对话里放一条“正在生成”（role=task、kind=video_job），
+//!   后台提交、隔一会儿查一次；好了把视频存进 media，发一条 kind=video 的消息（播放器；推送、聊天软件也收到），“正在生成”那条标成 done。
+//!   失败的标成 failed，再发一条说明（kind=note）。“正在生成”那条的变化用 message_meta 事件推给网页。
+//! - 提交后的任务记在“正在生成”那条的 meta.job 里，服务重启后 resume() 接着查；还没提交上就重启的算失败（不重复提交，免得花两份钱）。
+//! - 参考素材：images 写图片编号或路径，image_use 决定当首帧（frames，默认）还是参考图（reference）；videos 写视频编号或路径。
+//!   参考视频、要网址的配方给的是临时公网地址（generation.public_link），服务器的网页地址外面打不开时用不了。
 
 use crate::generation::{self, Poll, Ref};
 use crate::registry::{Call, Out, PostFn};

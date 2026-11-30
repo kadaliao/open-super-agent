@@ -1,4 +1,4 @@
-"""冒烟：私聊派任务、群聊交接、Bot 之间私信、应用的写操作弹确认卡片。和 tests/test_smoke.py 同样的场景，走真的接口。"""
+"""冒烟：私聊派任务、群聊交接、Bot 之间私信、应用的写操作弹确认卡片。走真的接口。"""
 import time
 
 from conftest import idle, until

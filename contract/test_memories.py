@@ -1,13 +1,11 @@
-"""记忆的截止日、置顶、整理（立即整理、撤销）、每日摘要。只有 Rust 版有（Python 版不再加功能）。"""
+"""记忆的截止日、置顶、整理（立即整理、撤销）、每日摘要。"""
 import json
 import time
 
-import pytest
 
-from conftest import IMPL, idle, until
+from conftest import idle, until
 from fakellm_http import Call
 
-pytestmark = pytest.mark.skipif(IMPL != "rust", reason="记忆整理只在 Rust 版")
 
 
 def joined(body: dict) -> str:
