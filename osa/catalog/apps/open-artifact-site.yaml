@@ -1,0 +1,50 @@
+title: Open Artifact（站点）
+category: design
+order: 5
+by: 宝玉（开源）
+icon: {glyph: palette, color: '#E8590C'}
+desc: 连上你的 Open Artifact 站点，让 Bot 做幻灯片、设计稿、白板、表格和文档
+about: 开源的 Open Artifact（github.com/JimLiu/open-artifact）。连上一个已经部署好的 Open Artifact 站点，Bot 做的幻灯片、设计稿、白板、表格、数据看板、文档都放在站点上，你在网页里打开、直接改、留评论，导出成 PPTX、PDF、Word、Excel。
+can:
+- 做幻灯片、设计稿、原型和设计规范
+- 画白板：流程图、架构图、头脑风暴
+- 建表格、数据看板、文档
+- 读页面上的评论并回复
+steps:
+- 填上你的 Open Artifact 站点地址
+- 点“登录”，在站点上点“允许”。Bot 用的是你在站点上的身份，你在站点上能看、能改的作品它都能看、能改
+note: 站点要自己部署，见 Open Artifact 的文档（Deploy to your own server）。页面上的评论不会自动叫醒 Bot，要在聊天里叫它去看。
+example: '@open-artifact-site 把这周的进展做成 8 页的幻灯片'
+recommended: true
+only: server
+fields:
+- key: site
+  label: 站点地址
+  placeholder: https://artifacts.example.com
+  nospace: true
+  pattern: '^https://[^/\s]+$'
+  invalid: 填站点的地址，比如 https://artifacts.example.com，后面不要带路径，也不要带 /
+en:
+  title: Open Artifact (site)
+  by: Open source (Baoyu)
+  desc: Connect your Open Artifact site and have the bot make slides, designs, whiteboards, sheets and docs
+  about: The open-source Open Artifact (github.com/JimLiu/open-artifact). Connect a deployed Open Artifact site and the bot's slide decks, designs, whiteboards, spreadsheets, dashboards and docs live on it — open them on the web, edit them, leave comments, export to PPTX, PDF, Word or Excel.
+  can:
+  - Make slide decks, designs, prototypes and design systems
+  - Draw whiteboards — flowcharts, architecture diagrams, brainstorms
+  - Build spreadsheets, data dashboards and docs
+  - Read and answer comments on a page
+  steps:
+  - Enter your Open Artifact site's address
+  - Click "Sign in" and click "Allow" on the site. The bot acts as you there, so it can see and change whatever you can
+  note: You deploy the site yourself; see Open Artifact's docs (Deploy to your own server). Comments on a page don't wake the bot by themselves; ask it in chat to look.
+  example: '@open-artifact-site turn this week''s progress into an 8-slide deck'
+  fields:
+    site:
+      label: Site address
+      placeholder: https://artifacts.example.com
+      invalid: Enter the site's address, like https://artifacts.example.com, with no path and no trailing /
+connect:
+  type: http
+  url: '{site}/mcp'
+  oauth: true

@@ -57,6 +57,12 @@ def test_catalog_shape(srv):
     assert fs["kind"] == "none" and fs["remote"] is False and fs["fields"][0]["default"].endswith("/workspace")
     assert notion["kind"] == "oauth" and notion["remote"] is True and notion["client"] is False
     assert gmail["kind"] == "token"
+    # 服务器上 Open Artifact 是连站点的那个（远程 + 登录 + 填站点地址），桌面版的内置连接不出现、也加不了
+    site = by["open-artifact-site"]
+    assert site["kind"] == "oauth" and site["remote"] is True and site["recommended"] is True
+    assert [f["key"] for f in site["fields"]] == ["site"]
+    assert "open-artifact" not in by
+    assert srv.http.post("/api/market/open-artifact", json={}).status_code >= 400
     for it in a["catalog"]:
         assert not {"connect", "check", "order", "en"} & set(it)
         assert {"id", "title", "category", "desc", "fields", "example", "about", "remote", "kind", "can", "steps"} <= set(it)

@@ -178,6 +178,7 @@ connect:
 | `confirm` | | 哪些工具调用前先问用户：`auto`（默认：对方标了只读的放行，名字里有 create、send、delete 这类词的先问）、`all`、`none`，或者自己列一组词 |
 | `en` | | 英文界面用的文案，见下面「英文文案」 |
 | `recommended` | | `true`：应用市场顶上的「推荐」一栏里也有它。只给真正值得每个人先试的应用 |
+| `only` | | `desktop`：只在桌面 App 里出现；`server`：只在服务器上出现（不是桌面 App 起的服务）。不写两边都有。Open Artifact 就是一对：桌面版 `open-artifact`（内置连接），服务器版 `open-artifact-site`（连站点） |
 
 `fields` 里每一项：
 
@@ -196,8 +197,8 @@ connect:
 
 | 键 | 说明 |
 |---|---|
-| `type` | `http`（远程地址）、`sse`（只有旧版 SSE 地址的远程应用）、`stdio`（在服务器上启动一个进程），或者 `builtin`（OSA 自己写代码接的，不是 MCP，现在只有 Open Artifact，见 `server/crates/osa/src/artifacts.rs`；不能写别的键） |
-| `url`、`headers`、`oauth` | 远程应用用。`headers` 的值都要是文字。`oauth` 写 `true`，或者写 `client_id`、`client_secret`、`scope`、`params`（见上面） |
+| `type` | `http`（远程地址）、`sse`（只有旧版 SSE 地址的远程应用）、`stdio`（在服务器上启动一个进程），或者 `builtin`（OSA 自己写代码接的，不是 MCP，现在只有桌面版的 Open Artifact，见 `server/crates/osa/src/artifacts.rs`；不能写别的键） |
+| `url`、`headers`、`oauth` | 远程应用用。`url` 以 `https://` 开头，或者整个由用户填（`'{url}'`），或者用户填的开头加路径（`'{site}/mcp'`）。`headers` 的值都要是文字。`oauth` 写 `true`，或者写 `client_id`、`client_secret`、`scope`、`params`（见上面） |
 | `command`、`args`、`env` | 本机运行的应用用。数字要加引号，比如 `'993'` |
 
 `check` 目前有 `imap`（邮箱先试登录一次），用法见 [`checks.rs`](../server/crates/osa/src/catalog/checks.rs)。需要别的检查时，在那里加一个函数。

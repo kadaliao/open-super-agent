@@ -40,7 +40,6 @@ docker compose up -d     # 第一次要构建镜像，大约 5–10 分钟
 | 数据库、保险库主密钥、登录密钥、本机的应用清单、文件夹应用的目录 | 项目目录下的 `data/`，和不用 Docker 运行时是同一份 |
 | 电脑里的文件和浏览器登录状态（电脑里的 `/data`） | 命名卷 `osa-computer-data` |
 | npx / uvx 下载的应用 | 命名卷 `osa_cache`，删了只是重新下载 |
-| Open Artifact 的作品（`data/artifacts`）和它的设置、密钥（`data/open-artifact`） | 也在 `data/` 里；站点上的作品和账号在命名卷 `osa_artifacts-site` |
 
 备份：设置 → **备份与迁移** 导出一个加密文件，或者用命令行（口令也可以放在 `.env` 的 `OSA_BACKUP_PASSPHRASE` 里）：
 
@@ -76,38 +75,6 @@ docker compose --profile https up -d
 
 服务器上已经有 Caddy 或 nginx 的话，不用这个 profile，把域名反代到 `127.0.0.1:8765` 就行，写法见 [配置 → 部署到公网服务器](configuration.md#部署到公网服务器)。
 
-## Open Artifact 站点（可选）
-
-应用市场里推荐的 [Open Artifact](https://github.com/JimLiu/open-artifact) 让 Bot 做幻灯片、设计稿、白板、表格、文档这类“作品”。
-在服务器上，作品和管它的 daemon 都在服务的容器里，daemon 只认容器里的 127.0.0.1，所以作品要发布到一个 **Open Artifact 站点**
-才能从别的设备打开。站点有自己的登录；人在站点上看、改、评论，评论回到服务，叫醒做这个作品的 Bot。
-
-1. 准备两个名字，都解析到这台服务器：站点用的 `OA_DOMAIN`（比如 `artifacts.example.com`），作品用的通配域名
-   `*.OA_CONTENT_DOMAIN`（比如 `*.oa.example.com`，每个作品一个主机名）。作品的页面是别人写的内容，
-   **作品的域名最好和服务（`OSA_DOMAIN`）不在同一个注册域名下**：同一个域名下，作品页能往这个域名写 cookie，
-   虽然登录不了你的服务，但能把你踢下线。只有一个域名时也能用，要写 `OA_CONTENT_SAME_SITE=true`，
-   这时站点不接受自由 HTML 的 page 类型作品。
-2. 在 `.env` 里写（`OSA_DOMAIN` 和 `OSA_PASSWORD` 见上一节）：
-
-   ```bash
-   OA_DOMAIN=artifacts.example.com
-   OA_CONTENT_DOMAIN=oa.example.com
-   OA_SIGNING_KEYS=用 openssl rand -base64 32 | tr '+/' '-_' | tr -d '=' 生成，别换：换了以前的分享链接都会失效
-   # 服务里的 daemon 连这个站点，新建的作品自动发布上去
-   OPEN_ARTIFACT_REMOTE=https://artifacts.example.com
-   OPEN_ARTIFACT_PUBLISH=auto
-   ```
-
-3. `docker compose --profile https --profile artifacts up -d`。站点的镜像从 Open Artifact 的源码构建，第一次要 2.5 GB 以上内存、
-   十来分钟（内存不够时在别的电脑上 `docker compose build artifacts`，`docker save` 拷过来再 `docker load`）。
-4. `docker compose logs artifacts` 里有一次性的登录地址（owner），用它登录站点。
-5. 在 应用 → 推荐 里添加 Open Artifact。服务的 daemon 第一次连站点时会发起关联，关联地址在
-   `docker compose exec -e OPEN_ARTIFACT_HOME=/app/data/open-artifact osa open-artifact remote status` 里，也会出现在 Bot 下一次用作品工具的结果里。
-   在已经登录站点的浏览器里打开它，核对代码后批准。之后新建的作品都会自动发布到站点。
-
-站点的数据在命名卷 `osa_artifacts-site` 里，和 `OA_SIGNING_KEYS` 一起备份。按需签发的证书每个注册域名每周最多 50 张，
-作品多了换通配证书，见 Open Artifact 的 [服务器部署文档](https://github.com/JimLiu/open-artifact/blob/main/docs/hosting-server.md)。
-
 ## 电脑用 Instabox
 
 服务器内存小、不想在上面跑桌面和浏览器时，电脑改用 Instabox 云主机：
@@ -127,7 +94,6 @@ docker compose --profile https up -d
 | `OSA_BIND` | `127.0.0.1` | 监听地址。局域网里直接访问改成 `0.0.0.0`，先设 `OSA_PASSWORD` |
 | `TZ` | `Asia/Shanghai` | 时区，定时任务按它算 |
 | `OSA_DOMAIN` | | `--profile https` 用的域名 |
-| `OA_DOMAIN`、`OA_CONTENT_DOMAIN`、`OA_SIGNING_KEYS`、`OA_CONTENT_SAME_SITE` | | `--profile artifacts`：Open Artifact 站点，见上面 |
 | `FORWARDED_ALLOW_IPS` | `*` | 信任哪些来源带的真实 IP（`X-Forwarded-For`）。默认只有本机连得进来，所以都信任；`OSA_BIND=0.0.0.0` 直接对外时改成 `127.0.0.1`，否则别人可以伪造 IP 绕过登录限速 |
 | `APT_MIRROR`、`NPM_REGISTRY`、`PYPI_INDEX` | | 构建镜像用的软件源，见下面 |
 

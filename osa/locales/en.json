@@ -1351,5 +1351,6 @@
   "没有还没读完的结果": "There's no unfinished result to read",
   "一共只有 {n} 段": ["There's only {n} part", "There are only {n} parts"],
   "[作品消息]《{title}》{what}": "[Artifact message] \"{title}\" {what}",
-  "已连接，{n} 个工具": ["Connected, {n} tool", "Connected, {n} tools"]
+  "已连接，{n} 个工具": ["Connected, {n} tool", "Connected, {n} tools"],
+  "这个应用只能在桌面 App 里用；服务器上请在应用市场里添加「Open Artifact（站点）」": "This app only works in the desktop app. On a server, add “Open Artifact (site)” from the app market instead."
 }

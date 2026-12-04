@@ -67,47 +67,17 @@ services:
     restart: unless-stopped
     environment:
       OSA_DOMAIN: ${OSA_DOMAIN:-}
-      OA_DOMAIN: ${OA_DOMAIN:-}                 # 设了就连 Open Artifact 站点一起转发（deploy/Caddyfile.artifacts）
-      OA_CONTENT_DOMAIN: ${OA_CONTENT_DOMAIN:-}
     command: >-
       sh -c 'if [ -z "$$OSA_DOMAIN" ]; then echo "请在 .env 里设置 OSA_DOMAIN（你的域名）" >&2; exit 1; fi;
-      cfg=/etc/caddy/Caddyfile; if [ -n "$$OA_DOMAIN" ]; then cfg=/etc/caddy/Caddyfile.artifacts; fi;
-      exec caddy run --config $$cfg --adapter caddyfile'
+      exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./deploy/Caddyfile.artifacts:/etc/caddy/Caddyfile.artifacts:ro
       - caddy:/data
     depends_on: [osa]
-
-  # 可选：Open Artifact 站点。应用市场里的 Open Artifact 做的作品（幻灯片、白板、文档……）在服务的容器里，
-  # 要从别的设备打开、评论，就要这个站点：作品自动发布上去，页面上的评论回到服务、叫醒做它的 Bot。
-  # 设好 .env 里的 OA_DOMAIN、OA_CONTENT_DOMAIN、OA_SIGNING_KEYS 等，再 docker compose --profile https --profile artifacts up -d，
-  # 见 docs/docker.md「Open Artifact 站点」。官方没有发布镜像，这里从源码构建，第一次要 2.5 GB 以上内存、十来分钟。
-  artifacts:
-    build:
-      context: https://github.com/JimLiu/open-artifact.git#v0.21.0
-    image: open-artifact-host:0.21.0
-    pull_policy: never
-    profiles: [artifacts]
-    init: true
-    restart: unless-stopped
-    stop_grace_period: 30s
-    environment:
-      OA_APP_ORIGIN: https://${OA_DOMAIN:-}
-      OA_CONTENT_ORIGIN: https://{id}.${OA_CONTENT_DOMAIN:-}
-      OA_CONTENT_SAME_SITE: ${OA_CONTENT_SAME_SITE:-false}   # 作品的域名和站点是同一个注册域名时写 true
-      OA_SIGNING_KEYS: ${OA_SIGNING_KEYS:-}
-      OA_SIGNUP: invite
-      OA_TRUST_PROXY: "1"            # 只有 Caddy 连得到它（端口不映射到宿主机）
-      OA_INTERNAL_PORT: "4901"       # 按需申请证书前 Caddy 来问的地址
-      OA_INTERNAL_BIND: 0.0.0.0
-    volumes:
-      - artifacts-site:/data         # 站点上的作品、账号，要备份
-    expose: ["4900", "4901"]
 
 networks:
   computer: {}   # 电脑自己一个网络：能上网，和服务、反向代理不在一起
@@ -115,7 +85,6 @@ networks:
 volumes:
   cache:
   caddy:
-  artifacts-site:
   computer-socket:
   computer-data:
     name: osa-computer-data   # 和以前服务自己建的电脑卷同名：升级后电脑里的文件和登录状态还在

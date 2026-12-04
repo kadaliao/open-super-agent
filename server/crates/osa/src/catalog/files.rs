@@ -28,6 +28,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("mail163", include_str!("../../../../../osa/catalog/apps/mail163.yaml")),
     ("metaso", include_str!("../../../../../osa/catalog/apps/metaso.yaml")),
     ("notion", include_str!("../../../../../osa/catalog/apps/notion.yaml")),
+    ("open-artifact-site", include_str!("../../../../../osa/catalog/apps/open-artifact-site.yaml")),
     ("open-artifact", include_str!("../../../../../osa/catalog/apps/open-artifact.yaml")),
     ("qqmail", include_str!("../../../../../osa/catalog/apps/qqmail.yaml")),
     ("sentry", include_str!("../../../../../osa/catalog/apps/sentry.yaml")),

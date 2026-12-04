@@ -3,11 +3,12 @@
 //!
 //! 它是应用市场里的一个应用（清单 osa/catalog/apps/open-artifact.yaml，连接方式 builtin），由 mcp_hub 起停，
 //! 工具照应用的规矩叫 <应用名>__Artifact / __ArtifactData / __ArtifactComments。
+//! 只在桌面 App 里用（清单 only: desktop）：作品页面由这台电脑上的 daemon 提供，只能在本机打开。服务器上让 Bot 做作品
+//! 要连一个现成的 Open Artifact 站点（清单 open-artifact-site，站点的远程 MCP + 登录，和 Notion 一样），不经过这里。
 //! - 连接：起 `open-artifact harness --stdio --harness osa`（Harness API 的 stdio 桥，一行一条 JSON-RPC）。
 //!   桥找不到 daemon 会自己起一个；daemon 重启了桥自己重连、重新挂上会话；桥退出（停用应用）daemon 留着给别人用。
-//!   程序：OSA_ARTIFACT_BIN，PATH 上的 open-artifact（Docker 镜像装好的），都没有就 npx 固定版本（桌面 App，要 Node 22.18 以上）。
-//! - 目录：桌面 App 用 Open Artifact 默认的 ~/.agents/open-artifact，和用户自己的 Claude Code、Codex 共用一个 daemon；
-//!   别的（服务器）没设 OPEN_ARTIFACT_HOME 时放在数据目录下：open-artifact/ 是它的设置和密钥，作品在旁边的 artifacts/。
+//!   程序：OSA_ARTIFACT_BIN，PATH 上的 open-artifact，都没有就 npx 固定版本（要 Node 22.18 以上）。
+//! - 目录：Open Artifact 默认的 ~/.agents/open-artifact（OPEN_ARTIFACT_HOME 能换），和用户自己的 Claude Code、Codex 共用一个 daemon。
 //! - 会话：每个 Bot 一个（session = bot-<id>，workspace = 工作文件夹），谁建的作品归谁，页面上的评论只叫醒它。
 //! - 写文件：Bot 自己的文件工具写在它的电脑上（服务器上是云电脑），写不到作品的文件夹，所以一律用 Artifact {action: "publish", url, files}。
 //! - 叫醒：daemon 调 wake.deliver，马上回 delivered，排进这个 Bot 的队列，在它的私聊里叫醒（kind = artifact）。
@@ -27,7 +28,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
-/// npx 时装的版本（Docker 镜像里装的版本写在 Dockerfile.rust，两处一起改）
+/// npx 时装的版本
 pub const VERSION: &str = "0.21.0";
 const TOOLS: [&str; 3] = ["Artifact", "ArtifactData", "ArtifactComments"];
 /// 对话里也给的工具：被评论叫醒的那一轮要能读评论、回复
@@ -71,7 +72,6 @@ impl Bridge {
         cmd.args(args)
             .args(["harness", "--stdio", "--harness", "osa"])
             .env_remove("OSA_PASSWORD")
-            .envs(home_env())
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -207,25 +207,6 @@ fn incoming(m: Value, pending: &Pending, out: &mpsc::UnboundedSender<Value>) {
 }
 
 // ---------- 启动 ----------
-fn desktop() -> bool {
-    std::env::var("OSA_DESKTOP").is_ok_and(|v| !v.is_empty())
-}
-
-/// 不是桌面 App、也没设 OPEN_ARTIFACT_HOME 时，目录放在数据目录下（版本跟着 OSA 走，不自己更新）
-fn home_env() -> Vec<(&'static str, String)> {
-    if desktop() || std::env::var_os("OPEN_ARTIFACT_HOME").is_some() {
-        return vec![];
-    }
-    let home = config::DATA.join("open-artifact");
-    let _ = std::fs::create_dir_all(&home);
-    vec![
-        ("OPEN_ARTIFACT_HOME", home.display().to_string()),
-        // 作品不能放在 OPEN_ARTIFACT_HOME 里面（那里有它的设置和密钥）
-        ("OPEN_ARTIFACT_HOME_WORKSPACE", config::DATA.join("artifacts").display().to_string()),
-        ("OPEN_ARTIFACT_RUNTIME_UPDATE", "off".into()),
-    ]
-}
-
 fn which(cmd: &str) -> Option<String> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|d| d.join(cmd)).find(|p| p.is_file()).map(|p| p.display().to_string())
@@ -269,6 +250,9 @@ pub fn tool_name(tool: &str) -> String {
 /// 连上 daemon，把工具登记到 ctx（mcp_hub 起应用时调）。返回登记了几个工具
 pub async fn start(app: &str, ctx: &Context, wait: Duration) -> Result<usize, String> {
     stop().await;
+    if !config::desktop() {
+        return Err(t!("这个应用只能在桌面 App 里用；服务器上请在应用市场里添加「Open Artifact（站点）」"));
+    }
     let Some((prog, args)) = program() else {
         return Err(t!("没找到 open-artifact，也没有 npx：要先装 Node.js 22.18 以上"));
     };

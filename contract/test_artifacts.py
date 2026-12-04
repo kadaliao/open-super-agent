@@ -1,13 +1,15 @@
 """Open Artifact（见 docs/plans/open-artifact.md）：应用市场里加上以后，服务起 `open-artifact harness --stdio` 接 daemon；
 每个 Bot 一个会话，Worker 用 open-artifact__ 开头的工具做作品，太长的结果分段读；页面上发给 Bot 的消息叫醒做它的那个 Bot。
 
+只在桌面 App 里有（服务器上是连站点的 open-artifact-site，见 test_apps.py），所以这里的服务带着 OSA_DESKTOP=1。
 要有 open-artifact 程序：OSA_ARTIFACT_BIN（可以是 scripts/open-artifact.mjs），或者 PATH 上的（npm i -g @open-artifact/cli）。
-每个测试服务的 daemon 放在它自己的数据目录下（OPEN_ARTIFACT_HOME），测完停掉。"""
+每个测试服务的 daemon 放在它自己的临时目录里（OPEN_ARTIFACT_HOME），测完停掉。"""
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -29,12 +31,17 @@ def cli(home: Path, *args):
 
 @pytest.fixture(scope="module")
 def asrv(llm):
-    s = Server(llm, env={"OSA_ARTIFACT_BIN": BIN or ""})
+    tmp = Path(tempfile.mkdtemp(prefix="osa-oa-"))
+    env = {"OSA_ARTIFACT_BIN": BIN or "", "OSA_DESKTOP": "1", "OPEN_ARTIFACT_HOME": str(tmp / "home"),
+           "OPEN_ARTIFACT_HOME_WORKSPACE": str(tmp / "works"), "OPEN_ARTIFACT_RUNTIME_UPDATE": "off"}
+    s = Server(llm, env=env)
+    s.oa_home, s.oa_works = tmp / "home", tmp / "works"
     r = s.http.post(f"/api/market/{APP}", json={}, timeout=180)
     assert r.status_code == 200, r.text
     yield s
     s.stop()
-    cli(s.data / "open-artifact", "daemon", "stop")
+    cli(s.oa_home, "daemon", "stop")
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 @pytest.fixture
@@ -45,7 +52,7 @@ def aws(asrv):
 
 
 def daemon(srv):
-    d = json.loads((srv.data / "open-artifact" / "daemon.json").read_text())
+    d = json.loads((srv.oa_home / "daemon.json").read_text())
     return httpx.Client(base_url=f"http://127.0.0.1:{d['port']}", headers={"Authorization": f"Bearer {d['token']}"}, trust_env=False)
 
 
@@ -60,8 +67,9 @@ def test_market_app_connects_with_three_tools(asrv):
     assert a["tools"] == ["Artifact", "ArtifactComments", "ArtifactData"]
     cat = {c["id"]: c for c in asrv.get("/api/apps")["catalog"]}
     assert cat[APP]["recommended"] is True and cat[APP]["remote"] is False and cat[APP]["kind"] == "none"
-    # 服务器上 daemon 的目录在数据目录下
-    assert (asrv.data / "open-artifact" / "daemon.json").exists()
+    # 桌面 App 里只有内置连接这一个，连站点的那个是服务器上用的
+    assert "open-artifact-site" not in cat
+    assert (asrv.oa_home / "daemon.json").exists()
 
 
 def test_worker_makes_an_artifact_and_reads_long_results_in_parts(asrv, fake, aws):
@@ -101,7 +109,7 @@ def test_worker_makes_an_artifact_and_reads_long_results_in_parts(asrv, fake, aw
     written = out[4][-1]
     assert "工具报错" not in written, written
     assert (Path(seen["root"]) / "index.html").read_text() == "<!doctype html><title>你好</title><h1>你好</h1>"
-    assert str(asrv.data / "artifacts") in seen["root"]
+    assert str(asrv.oa_works) in seen["root"]
     # 对话里只给评论工具
     rtools = {t["function"]["name"] for t in fake.bodies("router", "Maker")[0]["tools"]}
     assert f"{APP}__ArtifactComments" in rtools and f"{APP}__Artifact" not in rtools

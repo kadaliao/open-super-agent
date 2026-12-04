@@ -7,7 +7,7 @@
 ## 要得到什么
 
 - Bot 能做幻灯片、设计稿、白板、表格、看板、文档、短片（Open Artifact 的 9 种作品），人在页面上改、评论、导出。
-- 人在页面上评论、点“发给 Bot”，做这个作品的 Bot 被叫醒处理，和以前 OAD 的评论叫醒一样。
+- 人在页面上评论、点“发给 Bot”，做这个作品的 Bot 被叫醒处理，和以前 OAD 的评论叫醒一样（桌面版；服务器版先不做，见下面）。
 - 在应用市场里一键添加；不加就什么都不多。
 
 ## Open Artifact 是怎么跑的
@@ -21,15 +21,20 @@
 - 宿主（OSA）经 **Harness API** 接 daemon：`open-artifact harness --stdio --harness osa`，stdin/stdout 上收发 JSON-RPC 行。
   `hello` → `session.attach` → `tools.list` / `tools.call`（带 caller，谁调用谁就是作品的主人）；daemon 反过来调 `wake.deliver`。
 
-## 两种模式
+## 两种模式（2026-12-04 改：桌面版和服务器版分开）
 
 ```
-桌面 App（本机模式）                            服务器（rn，Docker）
-osa-server ─stdio─ open-artifact daemon       osa 容器：osa-server ─stdio─ daemon（OPEN_ARTIFACT_HOME 在数据目录下）
-   页面：http://127.0.0.1:<端口>/a/<id>                          │ 自动发布
-   本机浏览器直接开                            artifacts 容器：站点  https://artifacts.cclsp.top，作品页 https://<id>.oa.cclsp.top
-                                                 人在任何设备上登录站点看、改、评论 → 评论经 daemon 回到 OSA
+桌面 App：清单 open-artifact（only: desktop）           服务器：清单 open-artifact-site（only: server）
+osa-server ─stdio─ open-artifact daemon               osa-server ─HTTPS（远程 MCP + OAuth，和 Notion 一样）─ 现成的站点 <站点>/mcp
+   页面：http://127.0.0.1:<端口>/a/<id>                   作品在站点上，人在任何设备上登录站点看、改、评论
+   本机浏览器直接开，评论叫醒做它的 Bot                   评论不会自动叫醒 Bot（站点没法主动通知 OSA），要在聊天里叫它去看
 ```
+
+最早服务器上也是在 osa 容器里跑 daemon、daemon 自动发布到同一个 compose 里的站点（rn 上跑通过）。用户看了自己部署要做的事
+（两个域名、泛域名 DNS、自己构建站点镜像、证书、owner 登录、批准设备）觉得太麻烦，定成：服务器版只接一个现成站点的地址。
+根目录 compose 里的站点服务、`deploy/Caddyfile.artifacts`、docker.md 那一节、镜像里装的 open-artifact 都撤了。
+评论叫醒在服务器版先不做（用户选的）；以后要的话，OSA 定时去站点查发给 Bot 的评论。
+rn 自己的站点（artifacts.cclsp.top）照旧在 `deploy/lsp` 里，对 rn 上的 OSA 来说就是一个外部站点。
 
 ## 第 1 步：rn 上的站点（2026-12-04 已完成）
 
@@ -44,15 +49,17 @@ osa-server ─stdio─ open-artifact daemon       osa 容器：osa-server ─std
   Let's Encrypt 每个注册域名每周 50 张新证书，作品多了要换通配证书（DNS-01，要能改 cclsp.top 的 Cloudflare 令牌）。
 - owner 登录链接在 Mac 钥匙串：service `open-artifact (artifacts.cclsp.top)`，account `owner`。
 
-## 第 2–4 步：OSA 接 daemon、应用市场、Docker（2026-12-04 已完成）
+## 第 2–4 步：OSA 接 daemon（桌面版）、应用市场（2026-12-04 已完成）
 
-代码在 `server/crates/osa/src/artifacts.rs`，测试 `contract/test_artifacts.py`（要 open-artifact 程序，CI 镜像里装了）。
+代码在 `server/crates/osa/src/artifacts.rs`，测试 `contract/test_artifacts.py`（要 open-artifact 程序，带 OSA_DESKTOP=1 跑）。
+服务器版没有代码，只是一份清单（`open-artifact-site.yaml`：填站点地址，连 `{site}/mcp`，OAuth 登录），测试在 `contract/test_apps.py`。
 
 - **挂在应用下面**：清单 `osa/catalog/apps/open-artifact.yaml`，连接方式 `builtin`（新的，不能写别的连接参数），`recommended: true`。
-  `mcp_hub::serve` 遇到 builtin 交给 `artifacts::start`，添加、停用、删除、状态都走应用那一套。演示服务器上和 stdio 一样不让加。
+  `mcp_hub::serve` 遇到 builtin 交给 `artifacts::start`，添加、停用、删除、状态都走应用那一套。只在桌面 App 里有（`only: desktop`，
+  不是桌面 App 起的服务 `artifacts::start` 直接拒绝）。
 - **起桥**：`open-artifact harness --stdio --harness osa`。程序找 `OSA_ARTIFACT_BIN` → PATH 上的 `open-artifact` → `npx -y @open-artifact/cli@0.21.0`。
-  桌面 App 用默认的 `~/.agents/open-artifact`；别的没设 `OPEN_ARTIFACT_HOME` 时用 `<数据目录>/open-artifact`，作品在 `<数据目录>/artifacts`
-  （作品不能放在 OPEN_ARTIFACT_HOME 里面，daemon 会拒绝），并关掉自动更新。桥自己退出了会按 5、10、20 秒……重连。
+  目录用 Open Artifact 默认的 `~/.agents/open-artifact`（作品不能放在 OPEN_ARTIFACT_HOME 里面，daemon 会拒绝）。
+  桥自己退出了会按 5、10、20 秒……重连。
 - **会话**：每个 Bot 一个，`session = bot-<id>`、`workspace = <数据目录>/workspace`；建、改名、删 Bot 时跟着 attach / detach。
 - **工具**：`open-artifact__Artifact`、`__ArtifactData`、`__ArtifactComments`。Worker 三个都有；对话里只有 ArtifactComments（被叫醒时回复评论）。
   去掉了 `wait`（会把任务卡住十分钟），加了 `more`：Worker 每个工具结果只留 8000 字，而建作品时带的类型说明有几万字（docs 3.7 万），
@@ -62,17 +69,13 @@ osa-server ─stdio─ open-artifact daemon       osa 容器：osa-server ─std
 - **叫醒**：`wake.deliver` 马上回 `delivered`，排进这个 Bot 的队列，私聊里记一条“[作品消息]”，按 `prompts/artifact_turn.txt` 叫醒。
   这一轮没在评论串里回的，把回复发进去；派了任务的，任务做完把结果发进去。不认得的 session 回 `failed`，消息留在 daemon 的收件箱里，
   挂上会话时交出来。
-- **市场**：顶上多一栏“推荐”（`recommended` 的应用），新手引导的推荐应用第一个是它；builtin 的应用不显示“高级设置”。
-- **站点**：不做成清单里的字段，用 daemon 自己认的环境变量：osa 服务的环境里设 `OPEN_ARTIFACT_REMOTE=<站点>`、`OPEN_ARTIFACT_PUBLISH=auto`，
-  daemon 启动时发起关联，关联地址在 `open-artifact remote status` 和 Bot 下一次工具结果里，人在站点上批准。
-- **Docker**：`Dockerfile.rust` 装 `@open-artifact/cli@0.21.0`（和 `artifacts.rs` 的 `VERSION` 一起改）。根目录 `compose.yaml` 有可选服务
-  `artifacts`（`--profile artifacts`，从 Open Artifact 源码的 v0.21.0 构建），`.env` 设了 `OA_DOMAIN` 时自带的 Caddy 改用
-  `deploy/Caddyfile.artifacts`（按需签证书）。说明在 `docs/docker.md`「Open Artifact 站点」。
-- 还没做：服务器上 Bot 拿到的 `view_url` 在发布完成前是 daemon 的本机地址，用户打不开；等 rn 上实测看发布后给的是什么再处理。
-  页面替 Bot 调模型（`sample.create`）、把 OSA 的应用借给页面（`mcp.*`）都没接。
+- **市场**：顶上多一栏“推荐”（`recommended` 的应用），新手引导的推荐应用第一个是它（服务器上没有它，引导里就不出现）；
+  builtin 的应用不显示“高级设置”。
+- 还没做：页面替 Bot 调模型（`sample.create`）、把 OSA 的应用借给页面（`mcp.*`）都没接。
 
 ## 第 5 步：rn 切换、撤 OAD
 
-- rn 部署新版，在应用市场加 Open Artifact，连上站点、批准。
+- rn 部署新版：撤掉 osa 服务里的 `OPEN_ARTIFACT_*` 环境变量和内置版应用，在应用市场加「Open Artifact（站点）」，
+  地址 `https://artifacts.cclsp.top`，登录、在站点上允许。
 - 搬 OAD 里的内容：页面导出 Markdown → Docs 类型导入；任务卡库 → Sheets；改 6 个 Bot 的说明 / 技能 / 例行 / 记忆里指向文档的地方。
-- 确认评论叫醒能用以后，删 OAD 的代码（docs.rs、前端文档页签和编辑器、Dockerfile 里的 OAD、桌面 App 带的二进制、备份里的文档），发版。
+- 确认 rn 上能用以后，删 OAD 的代码（docs.rs、前端文档页签和编辑器、Dockerfile 里的 OAD、桌面 App 带的二进制、备份里的文档），发版。

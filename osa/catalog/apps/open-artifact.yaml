@@ -10,9 +10,10 @@ can:
 - 画白板：流程图、架构图、头脑风暴
 - 建表格、数据看板、文档
 - 页面上的评论会叫醒做它的 Bot，接着改
-note: 桌面 App 里作品在这台电脑的浏览器里打开，要先装 Node.js 22.18 以上，第一次添加要下载约 70 MB。服务器上要另外配一个 Open Artifact 站点，别的设备才打得开，见部署文档。
+note: 作品在这台电脑的浏览器里打开。要先装 Node.js 22.18 以上，第一次添加要下载约 70 MB。
 example: '@open-artifact 把这周的进展做成 8 页的幻灯片'
 recommended: true
+only: desktop
 en:
   by: Open source (Baoyu)
   desc: Have the bot make slides, designs, whiteboards, sheets and docs that you edit and comment on right in the page
@@ -22,7 +23,7 @@ en:
   - Draw whiteboards — flowcharts, architecture diagrams, brainstorms
   - Build spreadsheets, data dashboards and docs
   - Comments on a page wake up the bot that made it to keep going
-  note: In the desktop app, artifacts open in this computer's browser; it needs Node.js 22.18 or later, and the first add downloads about 70 MB. On a server, set up an Open Artifact site so other devices can open them — see the deployment docs.
+  note: Artifacts open in this computer's browser. It needs Node.js 22.18 or later, and the first add downloads about 70 MB.
   example: '@open-artifact turn this week''s progress into an 8-slide deck'
 connect:
   type: builtin

@@ -30,7 +30,7 @@ const GLYPHS: [&str; 19] = [
     "globe", "folder", "mail", "search", "train", "pin", "book", "doc", "feather", "plug", "chat", "hash", "package", "cloud", "palette",
     "table", "calendar", "check", "notebook",
 ];
-const KEYS: [&str; 22] = [
+const KEYS: [&str; 23] = [
     "title",
     "category",
     "order",
@@ -53,6 +53,7 @@ const KEYS: [&str; 22] = [
     "connect",
     "en",
     "recommended",
+    "only",
 ];
 const EN_TEXT: [&str; 8] = ["title", "by", "desc", "about", "example", "note", "how", "link_label"];
 const EN_LIST: [&str; 2] = ["can", "steps"];
@@ -74,7 +75,7 @@ static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(env|vault):|\{(env
 static COLOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9A-Fa-f]{6}$").unwrap());
 static SVG_PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]+$").unwrap());
 static FIELD_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]*$").unwrap());
-static URL_OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(https?://|\{\w+\}$)").unwrap());
+static URL_OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(https?://|\{\w+\}($|/))").unwrap());
 
 pub fn local_dir() -> PathBuf {
     config::DATA.join("apps")
@@ -163,8 +164,10 @@ pub fn load() -> (IndexMap<String, Value>, Vec<String>) {
     (c.items.clone(), c.errors.clone())
 }
 
+/// 这台服务能用的清单：写了 only 的，只在桌面 App（only: desktop）或只在服务器上（only: server）出现
 pub fn items() -> IndexMap<String, Value> {
-    load().0
+    let here = if config::desktop() { "desktop" } else { "server" };
+    load().0.into_iter().filter(|(_, it)| it["only"].as_str().is_none_or(|o| o == here)).collect()
 }
 
 static BUILTIN_CACHE: LazyLock<Mutex<HashMap<String, Option<Value>>>> = LazyLock::new(Default::default);
@@ -229,6 +232,9 @@ pub fn parse(name: &str, m: &Value) -> Result<Value, String> {
     let cat = mo.get("category").and_then(|v| v.as_str()).unwrap_or("");
     if !CATEGORIES.iter().any(|(k, _)| *k == cat) {
         bad.push(format!("category 应该是 {} 之一", CATEGORIES.iter().map(|(k, _)| *k).collect::<Vec<_>>().join("、")));
+    }
+    if mo.get("only").is_some_and(|v| !matches!(v.as_str(), Some("desktop" | "server"))) {
+        bad.push("only 应该是 desktop（只在桌面 App 里显示）或 server（只在服务器上显示）".into());
     }
     if mo.get("recommended").is_some_and(|v| !v.is_boolean()) {
         bad.push("recommended 应该是 true 或 false".into());

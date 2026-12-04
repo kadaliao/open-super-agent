@@ -110,7 +110,7 @@ README 里只列了亮点，这里是完整的功能。怎么配置见 [配置](
 ## 应用、技能、模板
 
 - **应用市场**：侧栏“应用”里挑应用连接，现在收录了 41 个。
-  - 推荐的 [Open Artifact](https://github.com/JimLiu/open-artifact)（开源）：Bot 做幻灯片、设计稿、白板、表格、数据看板和文档，你在页面上直接改、评论、导出成 PPTX、PDF、Word、Excel；评论会叫醒做它的 Bot 接着改。桌面 App 里作品在本机的浏览器里打开；服务器上要配一个 Open Artifact 站点，见 [Docker 部署](docker.md#open-artifact-站点可选)。
+  - 推荐的 [Open Artifact](https://github.com/JimLiu/open-artifact)（开源）：Bot 做幻灯片、设计稿、白板、表格、数据看板和文档，你在页面上直接改、评论、导出成 PPTX、PDF、Word、Excel；桌面 App 里直接添加，作品在本机的浏览器里打开，评论会叫醒做它的 Bot 接着改；服务器上添加「Open Artifact（站点）」，填你已经部署好的 Open Artifact 站点地址再登录（和接 Notion 一样），评论不会自动叫醒 Bot。
   - Notion、flomo、腾讯文档、钉钉、滴答清单、Todoist 等：点一下，用账号登录。
   - Gmail、QQ 邮箱、飞书、企业微信、GitHub：填一个密码、token 或链接。
   - Slack：建一个应用后登录。也能接任意 MCP server。

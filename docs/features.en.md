@@ -120,7 +120,7 @@ The README lists the highlights; this is the full list. For setup see [Configura
 ## Apps, skills and templates
 
 - **App market**: pick apps from the sidebar's Apps page; 41 are listed today.
-  - The recommended [Open Artifact](https://github.com/JimLiu/open-artifact) (open source): the bot makes slide decks, designs, whiteboards, spreadsheets, dashboards and docs that you edit, comment on and export to PPTX, PDF, Word or Excel right in the page; a comment wakes the bot that made it to keep going. In the desktop app artifacts open in this computer's browser; on a server you set up an Open Artifact site, see [Docker](docker.md#open-artifact-站点可选) (Chinese).
+  - The recommended [Open Artifact](https://github.com/JimLiu/open-artifact) (open source): the bot makes slide decks, designs, whiteboards, spreadsheets, dashboards and docs that you edit, comment on and export to PPTX, PDF, Word or Excel right in the page. In the desktop app you just add it: artifacts open in this computer's browser, and a comment wakes the bot that made it to keep going. On a server, add "Open Artifact (site)", enter the address of an Open Artifact site you have deployed and sign in (like Notion); comments there don't wake the bot by themselves.
   - Notion, flomo, Tencent Docs, DingTalk, TickTick, Todoist and others: one click and an account login.
   - Gmail, QQ Mail, Feishu, WeCom and GitHub: a single password, token or link.
   - Slack: a small app you create once. Any MCP server works too.

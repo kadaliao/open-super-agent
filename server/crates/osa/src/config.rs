@@ -78,6 +78,11 @@ pub static DATA: LazyLock<PathBuf> = LazyLock::new(|| match std::env::var_os("OS
     _ => ROOT.join("data"),
 });
 
+/// 是不是桌面 App 起的本机服务（桌面 App 起服务时带 OSA_DESKTOP=1）
+pub fn desktop() -> bool {
+    std::env::var("OSA_DESKTOP").is_ok_and(|v| !v.is_empty())
+}
+
 pub fn data_dir_set() -> bool {
     std::env::var_os("OSA_DATA_DIR").is_some_and(|d| !d.is_empty())
 }
