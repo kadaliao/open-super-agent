@@ -147,7 +147,7 @@ export type Settings = {
 export type SearchHit = { kind: 'memory' | 'page'; ref: number; title: string; snippet: string; bot_id: number | null; sub: string; score: number }
 export type AppState = 'connected' | 'connecting' | 'login' | 'needs_login' | 'off' | 'error'
 export type App = {
-  name: string; catalog: string; type: 'stdio' | 'http' | 'sse'
+  name: string; catalog: string; type: 'stdio' | 'http' | 'sse' | 'builtin'   // builtin：OSA 自己接的（Open Artifact）
   command: string; args: string[]; env: Record<string, string>; url: string; headers: string[]; oauth: boolean
   deny: string[]; confirm: string | string[]
   enabled: boolean; status: string; state: AppState; tools: string[]; connected: boolean; confirm_tools: string[]
@@ -162,6 +162,7 @@ export type CatalogItem = {
   icon?: AppIconSpec; by: string; kind: 'oauth' | 'token' | 'none'
   fields: CatalogField[]; steps: string[]; link?: string; link_label?: string; note?: string; how?: string
   remote: boolean; client: boolean
+  recommended: boolean   // 推荐的应用：市场顶上单独一栏
   copy?: { label: string; text: string }   // 让用户整段复制到对方那里的配置，{callback} 换成回调地址
 }
 export type Rule = { id: number; pattern: string; action: 'allow' | 'ask'; note: string; created: number }

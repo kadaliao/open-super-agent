@@ -30,7 +30,7 @@ const GLYPHS: [&str; 19] = [
     "globe", "folder", "mail", "search", "train", "pin", "book", "doc", "feather", "plug", "chat", "hash", "package", "cloud", "palette",
     "table", "calendar", "check", "notebook",
 ];
-const KEYS: [&str; 21] = [
+const KEYS: [&str; 22] = [
     "title",
     "category",
     "order",
@@ -52,6 +52,7 @@ const KEYS: [&str; 21] = [
     "confirm",
     "connect",
     "en",
+    "recommended",
 ];
 const EN_TEXT: [&str; 8] = ["title", "by", "desc", "about", "example", "note", "how", "link_label"];
 const EN_LIST: [&str; 2] = ["can", "steps"];
@@ -228,6 +229,9 @@ pub fn parse(name: &str, m: &Value) -> Result<Value, String> {
     let cat = mo.get("category").and_then(|v| v.as_str()).unwrap_or("");
     if !CATEGORIES.iter().any(|(k, _)| *k == cat) {
         bad.push(format!("category 应该是 {} 之一", CATEGORIES.iter().map(|(k, _)| *k).collect::<Vec<_>>().join("、")));
+    }
+    if mo.get("recommended").is_some_and(|v| !v.is_boolean()) {
+        bad.push("recommended 应该是 true 或 false".into());
     }
     if let Some(o) = mo.get("order")
         && !o.is_i64()
@@ -525,8 +529,13 @@ fn check_connect(c: Option<&Value>, keys: &BTreeSet<String>, bad: &mut Vec<Strin
                 bad.push(format!("远程应用不能写 {k}"));
             }
         }
+    } else if t == "builtin" {
+        // OSA 自己接的应用（Open Artifact），没有别的连接参数
+        for k in co.keys().filter(|k| *k != "type") {
+            bad.push(format!("OSA 自己接的应用（type: builtin）不能写 {k}"));
+        }
     } else {
-        bad.push("connect.type 应该是 stdio（在本机运行）、http（远程地址）或 sse（只有旧版 SSE 地址的远程应用）".into());
+        bad.push("connect.type 应该是 stdio（在本机运行）、http（远程地址）、sse（只有旧版 SSE 地址的远程应用）或 builtin（OSA 自己接的）".into());
     }
     let used = slots(&Value::Object(co.clone()));
     for s in used.difference(keys) {
@@ -658,7 +667,8 @@ pub fn public() -> Vec<Value> {
             o.insert("fields".into(), json!(fields));
             o.entry("example").or_insert(json!(""));
             o.entry("about").or_insert(json!(""));
-            o.insert("remote".into(), json!(it["connect"]["type"] != "stdio"));
+            o.insert("remote".into(), json!(!matches!(it["connect"]["type"].as_str(), Some("stdio") | Some("builtin"))));
+            o.insert("recommended".into(), json!(it["recommended"] == true));
             Value::Object(o)
         })
         .collect()

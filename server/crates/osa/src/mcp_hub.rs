@@ -241,6 +241,11 @@ pub fn save(name: &str, data: &Value) -> Result<Value, String> {
         if cfg.get("headers").is_some_and(|h| !h.is_object()) {
             return Err(t!("headers 要是对象"));
         }
+    } else if kind == "builtin" {
+        // OSA 自己接的（Open Artifact）：没有连接参数
+        for k in ["command", "args", "env", "url", "headers", "oauth"] {
+            cfg.remove(k);
+        }
     } else {
         let cmd = cfg.get("command").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         cfg.insert("command".into(), json!(cmd));
@@ -455,6 +460,9 @@ async fn serve(
     let mut ready = Some(ready);
     let mut connected: Option<Later> = None;
     let r: Result<(), (Later, bool)> = async {
+        if a["type"] == "builtin" {
+            return serve_builtin(&name, &a, &mut ready, &mut stop, wait_s, &mut connected).await;
+        }
         let tr = transport(&name, &a).map_err(|e| (Later::new("连接失败：{error}", &[("error", json!(py::head(&e, 300)))]), false))?;
         let session = Session::connect(tr, mcpapps::capability(), Duration::from_secs_f64(wait_s.max(1.0))).await.map_err(|e| match e {
             // OAuth 要用户登录授权（还没授权、授权过期、没完成、取消了）
@@ -555,6 +563,38 @@ async fn serve(
     mcpapps::forget(&name);
     let _ = done.send(true);
     changed();
+}
+
+/// OSA 自己接的应用（type: builtin，现在只有 Open Artifact，见 artifacts.rs）：连上、登记工具、等停用信号
+async fn serve_builtin(
+    name: &str,
+    a: &Value,
+    ready: &mut Option<tokio::sync::oneshot::Sender<Result<(), String>>>,
+    stop: &mut watch::Receiver<bool>,
+    wait_s: f64,
+    connected: &mut Option<Later>,
+) -> Result<(), (Later, bool)> {
+    security::check_app(name, a).map_err(|e| (Later::new("连接失败：{error}", &[("error", json!(py::head(&e, 300)))]), false))?;
+    drop_tools(name);
+    let ctx = Arc::new(Context::new(&format!("mcp:{name}")));
+    ST.lock().ctx.insert(name.to_string(), ctx.clone());
+    let n = crate::artifacts::start(name, &ctx, Duration::from_secs_f64(wait_s.max(1.0)))
+        .await
+        .map_err(|e| (Later::new("连接失败：{error}", &[("error", json!(py::head(&e, 300)))]), false))?;
+    let l = Later::new("已连接，{n} 个工具", &[("n", json!(n))]);
+    {
+        let mut s = ST.lock();
+        s.status.insert(name.to_string(), l.clone());
+        s.connected.insert(name.to_string());
+    }
+    *connected = Some(l);
+    if let Some(r) = ready.take() {
+        let _ = r.send(Ok(()));
+    }
+    changed();
+    let _ = stop.wait_for(|v| *v).await;
+    crate::artifacts::stop().await;
+    Ok(())
 }
 
 pub fn connect(name: &str, timeout: f64) -> BoxFuture<'static, Result<String, String>> {

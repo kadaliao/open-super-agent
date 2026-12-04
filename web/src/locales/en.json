@@ -1777,5 +1777,6 @@
   "来自看板": "From board",
   "回到卡片": "Back to card",
   "它在等你接手电脑：处理好后在上面的卡片里点“处理完了”，它才收到这句话": "It's waiting for you to take over the computer. When you're done, click “Done, hand back” on the card above; only then does it get this message",
-  "它在等你确认：先在上面的卡片里允许或拒绝，它才收到这句话（在这里说“确认”不算）": "It's waiting for your approval. Allow or reject on the card above first; only then does it get this message (typing “OK” here doesn't count)"
+  "它在等你确认：先在上面的卡片里允许或拒绝，它才收到这句话（在这里说“确认”不算）": "It's waiting for your approval. Allow or reject on the card above first; only then does it get this message (typing “OK” here doesn't count)",
+  "推荐": "Recommended"
 }

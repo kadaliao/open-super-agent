@@ -44,40 +44,32 @@ osa-server ─stdio─ open-artifact daemon       osa 容器：osa-server ─std
   Let's Encrypt 每个注册域名每周 50 张新证书，作品多了要换通配证书（DNS-01，要能改 cclsp.top 的 Cloudflare 令牌）。
 - owner 登录链接在 Mac 钥匙串：service `open-artifact (artifacts.cclsp.top)`，account `owner`。
 
-## 第 2 步：OSA 接 daemon
+## 第 2–4 步：OSA 接 daemon、应用市场、Docker（2026-12-04 已完成）
 
-新模块 `artifacts.rs`，挂在应用的一种新连接方式 `builtin` 下（`mcp_hub::serve` 按 `type: builtin` 交给它），
-所以添加、停用、删除、状态、我的应用都沿用应用市场那一套。
+代码在 `server/crates/osa/src/artifacts.rs`，测试 `contract/test_artifacts.py`（要 open-artifact 程序，CI 镜像里装了）。
 
-- **起 daemon**：`open-artifact harness --stdio --harness osa`。程序从 `OSA_ARTIFACT_BIN`、PATH 上的 `open-artifact`（Docker 镜像
-  `npm i -g @open-artifact/cli@<版本>`）找，桌面 App 找不到时用 `npx -y @open-artifact/cli@<版本>`（要 Node ≥ 22.18，没有就提示）。
-  服务器上 `OPEN_ARTIFACT_HOME=<数据目录>/open-artifact`、`OPEN_ARTIFACT_HOME_WORKSPACE=<数据目录>/open-artifact/artifacts`、
-  `OPEN_ARTIFACT_RUNTIME_UPDATE=off`（版本跟着镜像走）；桌面 App 用默认的 `~/.agents/open-artifact`，和用户自己的 Claude Code、Codex 共用一个 daemon。
-  桥退出了 3 秒后重起；停用时关 stdin（桥退出，daemon 留着别人用）。
-- **hello**：`caps: {agentName: "Bot", tools: "native", wake: {}}`，`profile: {title: "Open Super Agent"}`。
-- **会话**：每个 Bot 一个，`session = bot-<id>`、`workspace = <数据目录>/workspace`、`title = Bot 名字`；建 / 改名 / 删 Bot 时跟着
-  attach / rename / detach。
-- **工具**：`tools.list` 给的 `Artifact`、`ArtifactData`、`ArtifactComments` 原名注册（Worker 全给；对话里给 `Artifact` 和 `ArtifactComments`，
-  被评论叫醒时能回复）。调用时 `caller = {session: bot-<id>, workspace}`。
-- **怎么写文件**：Bot 的文件工具（`computer_write_file`）写在它的电脑上（rn 是云电脑），而且每次都弹确认，所以不用它。
-  `Artifact {action: "publish", url, files}` 能直接写作品的文件（create 的结果里 notes 就这么说），在 skill 的 `rules` 里写明一律这样写。
-- **skill**：`skill.get` 的 `prompt`（约 9 KB）在加了应用的 Bot 的工具说明里给；完整版（约 20 KB）用 `use_skill` 读。
-  create 的结果带类型自己的说明（docs 约 38 KB）。
-- **叫醒**：`wake.deliver` → 按 session 找到 Bot，在它的私聊里叫醒（kind=artifact_comment，提示词是 daemon 给的 text），
-  马上回 `delivered`（daemon 只等 30 秒）。
-- **链接**：自动发布完成前 `view_url` 是 daemon 的本机地址，服务器上没用；Bot 回复里的本机地址换成站点地址（要先确认站点上的作品 id 和本机一样）。
-
-## 第 3 步：应用市场
-
-- 清单加 `recommended: true`，市场顶上一栏“推荐”，新手引导的推荐应用里也有。
-- `osa/catalog/apps/open-artifact.yaml`：`connect: {type: builtin}`，服务器上多一个可填的“站点地址”（填了就在第一次连接时 `remote add` +
-  `remote auto on`，批准由人在站点上点）。
-- OAD：没有旧数据（`data/docs/oad.db`）的就不起，新装的看不到文档页签；老的照旧。
-
-## 第 4 步：Docker / compose
-
-- `Dockerfile.rust`：`npm i -g @open-artifact/cli@<版本>`（单个包约 71 MB，没有依赖），设上面的环境变量。osa 容器 `mem_limit` 视 daemon 实际占用调。
-- 根目录 `compose.yaml`：可选服务 `artifacts`（`profiles: [artifacts]`），附 Caddy 的写法；`docs/docker.md` 写怎么开。
+- **挂在应用下面**：清单 `osa/catalog/apps/open-artifact.yaml`，连接方式 `builtin`（新的，不能写别的连接参数），`recommended: true`。
+  `mcp_hub::serve` 遇到 builtin 交给 `artifacts::start`，添加、停用、删除、状态都走应用那一套。演示服务器上和 stdio 一样不让加。
+- **起桥**：`open-artifact harness --stdio --harness osa`。程序找 `OSA_ARTIFACT_BIN` → PATH 上的 `open-artifact` → `npx -y @open-artifact/cli@0.21.0`。
+  桌面 App 用默认的 `~/.agents/open-artifact`；别的没设 `OPEN_ARTIFACT_HOME` 时用 `<数据目录>/open-artifact`，作品在 `<数据目录>/artifacts`
+  （作品不能放在 OPEN_ARTIFACT_HOME 里面，daemon 会拒绝），并关掉自动更新。桥自己退出了会按 5、10、20 秒……重连。
+- **会话**：每个 Bot 一个，`session = bot-<id>`、`workspace = <数据目录>/workspace`；建、改名、删 Bot 时跟着 attach / detach。
+- **工具**：`open-artifact__Artifact`、`__ArtifactData`、`__ArtifactComments`。Worker 三个都有；对话里只有 ArtifactComments（被叫醒时回复评论）。
+  去掉了 `wait`（会把任务卡住十分钟），加了 `more`：Worker 每个工具结果只留 8000 字，而建作品时带的类型说明有几万字（docs 3.7 万），
+  超过 7000 字的结果分段存着，Bot 用 `{action: "more", part: n}` 往下读。
+- **说明**：`skill.get` 的 prompt（约 9 KB，工具名换成 OSA 的）加在 Worker 的系统提示里，前面是 OSA 自己的规矩：
+  Bot 的文件工具写不到作品的文件夹，写文件改用 `Artifact {action: "publish", url, files}`；类型要用 call 动作写的（docs）照类型说的。
+- **叫醒**：`wake.deliver` 马上回 `delivered`，排进这个 Bot 的队列，私聊里记一条“[作品消息]”，按 `prompts/artifact_turn.txt` 叫醒。
+  这一轮没在评论串里回的，把回复发进去；派了任务的，任务做完把结果发进去。不认得的 session 回 `failed`，消息留在 daemon 的收件箱里，
+  挂上会话时交出来。
+- **市场**：顶上多一栏“推荐”（`recommended` 的应用），新手引导的推荐应用第一个是它；builtin 的应用不显示“高级设置”。
+- **站点**：不做成清单里的字段，用 daemon 自己认的环境变量：osa 服务的环境里设 `OPEN_ARTIFACT_REMOTE=<站点>`、`OPEN_ARTIFACT_PUBLISH=auto`，
+  daemon 启动时发起关联，关联地址在 `open-artifact remote status` 和 Bot 下一次工具结果里，人在站点上批准。
+- **Docker**：`Dockerfile.rust` 装 `@open-artifact/cli@0.21.0`（和 `artifacts.rs` 的 `VERSION` 一起改）。根目录 `compose.yaml` 有可选服务
+  `artifacts`（`--profile artifacts`，从 Open Artifact 源码的 v0.21.0 构建），`.env` 设了 `OA_DOMAIN` 时自带的 Caddy 改用
+  `deploy/Caddyfile.artifacts`（按需签证书）。说明在 `docs/docker.md`「Open Artifact 站点」。
+- 还没做：服务器上 Bot 拿到的 `view_url` 在发布完成前是 daemon 的本机地址，用户打不开；等 rn 上实测看发布后给的是什么再处理。
+  页面替 Bot 调模型（`sample.create`）、把 OSA 的应用借给页面（`mcp.*`）都没接。
 
 ## 第 5 步：rn 切换、撤 OAD
 

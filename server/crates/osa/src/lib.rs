@@ -12,6 +12,7 @@ pub mod assets;
 pub mod web;
 
 pub mod applets;
+pub mod artifacts;
 pub mod approvals;
 pub mod apps;
 pub mod auth;

@@ -91,11 +91,30 @@ export default function Market() {
   const itemOf = (a: App) => catalog.find(c => c.id === (a.catalog || a.name))
   const list = catalog.filter(c => (cat === 'all' || c.category === cat) &&
     (!q || (c.title + c.desc + c.id + (catName[c.category] || '')).toLowerCase().includes(q.toLowerCase())))
+  const picks = cat === 'all' && !q ? catalog.filter(c => c.recommended) : []
 
   const quick = (c: CatalogItem) => {
     setQuickErr('')
     if (c.kind === 'oauth' && !needsFields(c)) oauthConnect(c.id, true, err => { if (err) { setQuickErr(err); setOpen(c.id) } })
     else setOpen(c.id)
+  }
+
+  const card = (c: CatalogItem) => {
+    const a = byName[c.id]
+    return (
+      <div key={c.id} className="m-card" role="button" tabIndex={0} onClick={() => setOpen(c.id)}
+        onKeyDown={e => e.key === 'Enter' && setOpen(c.id)}>
+        <div className="m-card-top">
+          <AppIcon item={c} />
+          <div className="m-card-name"><b>{c.title}</b><span>{c.by}</span></div>
+        </div>
+        <p className="m-card-desc">{c.desc}</p>
+        <div className="m-card-foot">
+          <span className="m-how">{howOf(c)}</span>
+          {a ? <StateTag app={a} />
+            : <button className="btn small m-get" onClick={e => { e.stopPropagation(); quick(c) }}>{t('连接')}</button>}
+        </div>
+      </div>)
   }
 
   if (custom) return (
@@ -123,27 +142,16 @@ export default function Market() {
           </div>
         </section>}
 
+        {picks.length > 0 && <section>
+          <h4 className="m-h">{t('推荐')}</h4>
+          <div className="m-grid">{picks.map(card)}</div>
+        </section>}
+
         <div className="pills m-cats">
           {[['all', t('全部')], ...categories].map(([k, v]) => <button key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>{v}</button>)}
         </div>
         <div className="m-grid">
-          {list.map(c => {
-            const a = byName[c.id]
-            return (
-              <div key={c.id} className="m-card" role="button" tabIndex={0} onClick={() => setOpen(c.id)}
-                onKeyDown={e => e.key === 'Enter' && setOpen(c.id)}>
-                <div className="m-card-top">
-                  <AppIcon item={c} />
-                  <div className="m-card-name"><b>{c.title}</b><span>{c.by}</span></div>
-                </div>
-                <p className="m-card-desc">{c.desc}</p>
-                <div className="m-card-foot">
-                  <span className="m-how">{howOf(c)}</span>
-                  {a ? <StateTag app={a} />
-                    : <button className="btn small m-get" onClick={e => { e.stopPropagation(); quick(c) }}>{t('连接')}</button>}
-                </div>
-              </div>)
-          })}
+          {list.filter(c => !picks.includes(c)).map(card)}
           {!list.length && <div className="muted m-none">{demo ? t('没有找到“{q}”。', { q }) : t('没有找到“{q}”。可以添加自定义应用。', { q })}</div>}
         </div>
         {!demo && <p className="muted small m-foot">
@@ -245,7 +253,7 @@ export function Sheet({ item, app, initErr, onClose, onEdit }: { item?: CatalogI
             {item.example && <><h4 className="m-h">{t('试试这样说')}</h4><div className="m-example">{item.example}</div></>}
           </>}
 
-          {app && <Advanced app={app} onEdit={onEdit} />}
+          {app && app.type !== 'builtin' && <Advanced app={app} onEdit={onEdit} />}
         </div>
       </div>
     </div>
@@ -354,7 +362,7 @@ function CustomEditor({ app, onDone }: { app?: App; onDone: () => void }) {
   // 服务器锁（security.apps: market）：本地应用的命令改不了，也不能新加。旧版服务没有 apps，按 local_exec 推
   const locked = useStore(s => (s.settings?.security?.apps ?? (s.settings?.security?.local_exec === false ? 'market' : 'any')) === 'market')
   const [name, setName] = useState(app?.name || '')
-  const [type, setType] = useState<'stdio' | 'http' | 'sse'>(app?.type || 'http')
+  const [type, setType] = useState<'stdio' | 'http' | 'sse'>(app?.type === 'builtin' ? 'http' : app?.type || 'http')   // builtin 的不会打开这里
   const remote = type !== 'stdio'
   const [url, setUrl] = useState(app?.url || '')
   const [authKind, setAuthKind] = useState(app?.oauth ? 'oauth' : app?.headers.includes('Authorization') ? 'token' : 'none')

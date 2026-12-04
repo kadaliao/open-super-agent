@@ -537,6 +537,10 @@ async fn run_inner(task: Arc<Task>, goal: &str, label: &str) -> anyhow::Result<S
             if use_pc {
                 system += &format!("\n\n{}", ctools::system_hint());
             }
+            let oa = crate::artifacts::worker_hint();
+            if !oa.is_empty() {
+                system += &format!("\n\n{oa}");
+            }
             let known = memories::worker_block(task.bot_id);
             if !known.is_empty() {
                 system += &format!("\n\n关于用户（长期记忆，做事时遵守其中的偏好）：\n{known}");

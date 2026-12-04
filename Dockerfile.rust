@@ -52,6 +52,9 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --root-user-action=ignore ${PYPI_INDEX:+--index-url "$PYPI_INDEX"} uv==0.13.6 \
  && if [ -n "$PYPI_INDEX" ]; then mkdir -p /etc/uv && printf '[[index]]\nurl = "%s"\ndefault = true\n' "$PYPI_INDEX" > /etc/uv/uv.toml; fi
+# Open Artifact（应用市场里的推荐应用，见 docs/plans/open-artifact.md）：加了这个应用时 osa-server 起它的 stdio 桥，
+# daemon 的目录在数据目录下（data/open-artifact，作品在 data/artifacts）。版本和 server/crates/osa/src/artifacts.rs 的 VERSION 一起改
+RUN npm install -g --no-audit --no-fund --cache /tmp/npm-cache @open-artifact/cli@0.21.0 && rm -rf /tmp/npm-cache
 WORKDIR /app
 
 # ---------- 在 Linux 上跑接口测试 ----------

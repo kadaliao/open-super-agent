@@ -175,6 +175,9 @@ pub fn from_market(cfg: &Value) -> bool {
     if cfg["type"].as_str().filter(|s| !s.is_empty()).unwrap_or("stdio") != kind {
         return false;
     }
+    if kind == "builtin" {
+        return true;
+    }
     let or_empty = |v: &Value, d: Value| if crate::py::truthy(v) { v.clone() } else { d };
     if kind == "stdio" {
         return tpl["command"] == cfg["command"]
@@ -214,7 +217,8 @@ pub fn check_app(name: &str, cfg: &Value) -> Result<(), String> {
     if apps_mode() == "any" || configured(name, cfg) {
         return Ok(());
     }
-    let stdio = cfg["type"].as_str().filter(|s| !s.is_empty()).unwrap_or("stdio") == "stdio";
+    // builtin（Open Artifact）也在这台服务器上起程序，和 stdio 一样管
+    let stdio = matches!(cfg["type"].as_str().filter(|s| !s.is_empty()).unwrap_or("stdio"), "stdio" | "builtin");
     if demo() {
         if stdio {
             return Err(no_stdio_in_demo());
@@ -237,7 +241,7 @@ pub fn check_app(name: &str, cfg: &Value) -> Result<(), String> {
 
 pub fn check_market(item_id: &str) -> Result<(), String> {
     let Some(it) = catalog::items().get(item_id).cloned() else { return Ok(()) };
-    if apps_mode() == "any" || it["connect"]["type"].as_str().unwrap_or("stdio") != "stdio" {
+    if apps_mode() == "any" || !matches!(it["connect"]["type"].as_str().unwrap_or("stdio"), "stdio" | "builtin") {
         return Ok(());
     }
     if demo() {

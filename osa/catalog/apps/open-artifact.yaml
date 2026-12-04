@@ -1,0 +1,28 @@
+title: Open Artifact
+category: design
+order: 5
+by: 宝玉（开源）
+icon: {glyph: palette, color: '#E8590C'}
+desc: 让 Bot 做幻灯片、设计稿、白板、表格和文档，你在页面上直接改、评论
+about: 开源的 Open Artifact（github.com/JimLiu/open-artifact）。Bot 做出来的东西是一个个能打开的页面：幻灯片、设计稿、白板、表格、数据看板、文档、短片。你在页面上直接改、留评论，导出成 PPTX、PDF、Word、Excel；在评论里叫 Bot，做它的那个 Bot 会接着改。
+can:
+- 做幻灯片、设计稿、原型和设计规范
+- 画白板：流程图、架构图、头脑风暴
+- 建表格、数据看板、文档
+- 页面上的评论会叫醒做它的 Bot，接着改
+note: 桌面 App 里作品在这台电脑的浏览器里打开，要先装 Node.js 22.18 以上，第一次添加要下载约 70 MB。服务器上要另外配一个 Open Artifact 站点，别的设备才打得开，见部署文档。
+example: '@open-artifact 把这周的进展做成 8 页的幻灯片'
+recommended: true
+en:
+  by: Open source (Baoyu)
+  desc: Have the bot make slides, designs, whiteboards, sheets and docs that you edit and comment on right in the page
+  about: The open-source Open Artifact (github.com/JimLiu/open-artifact). What the bot makes are pages you open — slide decks, designs, whiteboards, spreadsheets, dashboards, docs, short motion pieces. Edit them in the page, leave comments, export to PPTX, PDF, Word or Excel; mention the bot in a comment and the bot that made it keeps working on it.
+  can:
+  - Make slide decks, designs, prototypes and design systems
+  - Draw whiteboards — flowcharts, architecture diagrams, brainstorms
+  - Build spreadsheets, data dashboards and docs
+  - Comments on a page wake up the bot that made it to keep going
+  note: In the desktop app, artifacts open in this computer's browser; it needs Node.js 22.18 or later, and the first add downloads about 70 MB. On a server, set up an Open Artifact site so other devices can open them — see the deployment docs.
+  example: '@open-artifact turn this week''s progress into an 8-slide deck'
+connect:
+  type: builtin

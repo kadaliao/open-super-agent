@@ -17,7 +17,7 @@ import { TemplateInstall, TemplatePicker, type TemplatePreview } from './Templat
 // 第一次打开时的引导：接上模型 → 你的 Bot → 连一个应用 → 可以开始了。
 // 走完或跳过以后不再自动弹出（记在服务端，换台设备也不弹）；设置里可以再打开
 const STEPS = [t('接上模型'), t('你的 Bot'), t('连一个应用')]
-const PICKS = ['notion', 'flomo', 'dida', 'tencent-docs', 'train', 'exa']   // 推荐的应用：登录就能用，或者免配置
+const PICKS = ['open-artifact', 'notion', 'flomo', 'dida', 'tencent-docs', 'train', 'exa']   // 推荐的应用：登录就能用，或者免配置
 const CHANNELS = ['telegram', 'feishu', 'dingtalk', 'wecom', 'discord']
 const SEP = lang === 'en' ? ', ' : '、'
 
