@@ -50,8 +50,13 @@ PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print
 PID=$!
 ok=
 for _ in $(seq 50); do curl -fsS "http://127.0.0.1:$PORT/manifest.json" -o /dev/null 2>/dev/null && { ok=1; break; }; sleep 0.1; done
-# 文档服务也要起得来：osa-server 把它当子进程起、连上（日志里有“已连上 Open Agent Docs”）
+# 文档服务也要起得来：在应用市场加上 docs，osa-server 把它当子进程起、连上（日志里有“已连上 Open Agent Docs”）
 docs=
+if [ -n "$ok" ]; then
+  curl -fsS -c "$TMP/jar" --data-urlencode password=x -o /dev/null "http://127.0.0.1:$PORT/login" &&
+    curl -fsS -b "$TMP/jar" -X POST -H 'content-type: application/json' -d '{}' -o /dev/null "http://127.0.0.1:$PORT/api/market/docs" ||
+    echo "加文档应用失败" >&2
+fi
 [ -n "$ok" ] && for _ in $(seq 100); do grep -q "已连上 Open Agent Docs" "$TMP/log" && { docs=1; break; }; sleep 0.1; done
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null || true
 [ -n "$ok" ] || { cat "$TMP/log" >&2; rm -rf "$TMP"; echo "起不来" >&2; exit 1; }
