@@ -102,7 +102,7 @@ docker compose --profile https up -d
    十来分钟（内存不够时在别的电脑上 `docker compose build artifacts`，`docker save` 拷过来再 `docker load`）。
 4. `docker compose logs artifacts` 里有一次性的登录地址（owner），用它登录站点。
 5. 在 应用 → 推荐 里添加 Open Artifact。服务的 daemon 第一次连站点时会发起关联，关联地址在
-   `docker compose exec osa open-artifact remote status` 里，也会出现在 Bot 下一次用作品工具的结果里。
+   `docker compose exec -e OPEN_ARTIFACT_HOME=/app/data/open-artifact osa open-artifact remote status` 里，也会出现在 Bot 下一次用作品工具的结果里。
    在已经登录站点的浏览器里打开它，核对代码后批准。之后新建的作品都会自动发布到站点。
 
 站点的数据在命名卷 `osa_artifacts-site` 里，和 `OA_SIGNING_KEYS` 一起备份。按需签发的证书每个注册域名每周最多 50 张，

@@ -28,6 +28,9 @@ services:
       OSA_CONFIG: /opt/osa/docker/config.server.yaml
       OSA_COMPUTER_SOCKET: /run/osa-computer/computer.sock
       FORWARDED_ALLOW_IPS: "*"   # 端口只开在 127.0.0.1，进来的都是本机的 Caddy
+      # 应用市场里的 Open Artifact：服务起的 daemon 把新建的作品自动发布到下面的 artifacts 站点（docs/plans/open-artifact.md）
+      OPEN_ARTIFACT_REMOTE: https://artifacts.cclsp.top
+      OPEN_ARTIFACT_PUBLISH: auto
     ports: ["127.0.0.1:8765:8765"]
     volumes:
       - /opt/osa/app/data:/opt/osa/app/data
