@@ -394,7 +394,7 @@ wheels = [
 
 [[package]]
 name = "open-super-agent"
-version = "0.29.5"
+version = "0.30.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

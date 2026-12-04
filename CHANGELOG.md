@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.30.0] - 2026-12-04
+
 ### 新增
 - 应用市场加上推荐应用 [Open Artifact](https://github.com/JimLiu/open-artifact)：Bot 做幻灯片、设计稿、白板、表格和文档，你在页面上直接改、评论，
   导出成 PPTX、PDF、Word、Excel。桌面 App 里直接添加（要装 Node.js 22.18 以上），页面上的评论会叫醒做它的 Bot 接着改；
@@ -879,7 +881,8 @@
 - 按角色、任务和天统计费用，区分高峰和空闲价格；每日预算
 - MCP 应用接入；写操作前的确认卡片
 
-[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.29.5...HEAD
+[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/kadaliao/open-super-agent/compare/v0.29.5...v0.30.0
 [0.29.5]: https://github.com/kadaliao/open-super-agent/compare/v0.29.4...v0.29.5
 [0.29.4]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...v0.29.4
 [0.29.3]: https://github.com/kadaliao/open-super-agent/compare/v0.29.2...v0.29.3
