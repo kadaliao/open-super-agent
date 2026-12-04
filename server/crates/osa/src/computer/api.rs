@@ -1,4 +1,4 @@
-//! 电脑的接口：右栏的电脑面板、接手 / 交还、Instabox 的机器和 API key、看哪个任务、VNC 画面转发、资料库里电脑里的文件。 里电脑和文件那两段，加上你的 Mac（/api/computer/links、/api/computer/macs…、/api/computer/link）。
+//! 电脑的接口：右栏的电脑面板、接手 / 交还、Instabox 的机器（API key 在应用市场的云电脑应用里填）、看哪个任务、VNC 画面转发、资料库里电脑里的文件。 里电脑和文件那两段，加上你的 Mac（/api/computer/links、/api/computer/macs…、/api/computer/link）。
 
 use super::base::{Computer, Vnc};
 use super::{HOSTS, get, public_state};
@@ -160,27 +160,6 @@ async fn pc_use(Body(d): Body) -> Res {
     }
     let bot_id = py::to_int(&d["bot_id"]).filter(|b| *b != 0).or_else(|| bots::primary().and_then(|p| p["id"].as_i64())).unwrap_or(0);
     ok(broadcast_state(bot_id).await)
-}
-
-async fn pc_instabox_key(Body(d): Body) -> Res {
-    if security::demo() {
-        return Err(ApiError::new(403, t!("演示服务器上不能换电脑")));
-    }
-    if !super::choices().contains(&"instabox") {
-        return Err(ApiError::new(403, t!("这台服务器上不能选这种电脑（config.yaml 的 computer.choices）")));
-    }
-    let c = get(0);
-    let busy = {
-        let s = c.st.lock();
-        !s.users.is_empty() || !s.exclusive.is_empty()
-    };
-    if c.kind() == "instabox" && busy {
-        return Err(ApiError::bad(t!("电脑正在被用着（{who}），等用完再换", who = c.busy())));
-    }
-    let k = if d["key"].is_null() { String::new() } else { py::str_of(&d["key"]) };
-    super::instabox::save_key(&k).await.map_err(bad)?;
-    server::broadcast(json!({"type": "computer", "computer": public_state(0).await}));
-    ok(crate::settings::public())
 }
 
 async fn pc_watch(Body(d): Body) -> Res {
@@ -622,7 +601,6 @@ pub fn routes() -> axum::Router {
         .route("/api/computer/desktop/grant", post(pc_desktop_grant))
         .route("/api/computer/machines", rget(pc_machines))
         .route("/api/computer/use", post(pc_use))
-        .route("/api/computer/instabox-key", put(pc_instabox_key))
         .route("/api/computer/watch", post(pc_watch))
         .route("/api/computer/macs", rget(pc_macs))
         .route("/api/computer/links", post(pc_link_create))

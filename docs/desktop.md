@@ -30,10 +30,10 @@ App 自己会检查更新，所以 `brew upgrade` 默认跳过它。`brew uninst
     终端默认关，在电脑面板勾上“允许 Bot 用终端”后才能执行命令，每条都先问你。
   - **Docker 沙盒**：Bot 在本地 Docker 容器里的 Linux 桌面上做事，碰不到你的文件和别的 App。要先装好并打开 Docker Desktop（或 OrbStack）；
     第一次用要准备电脑镜像，几分钟。容器能连到这台 Mac 上只对本机开放的服务，见 [SECURITY.md](../SECURITY.md)。
-  - **云电脑**：Instabox 的云主机，Mac 关机、睡着也照常跑。第一次选会让你填 Instabox 的 API Key（加密存在保险库里）。
+  - **云电脑**：Instabox 的云主机，Mac 关机、睡着也照常跑。要先在应用市场里加上「云电脑（Instabox）」（填 Instabox 的 API Key，加密存在保险库里），这里才有这一项。
   细节见 [配置 → 电脑](configuration.md#电脑)。
 - **连接到我的服务器**：填地址（比如 `https://osa.example.com`），在 App 里登录。App 只是一个客户端，服务和数据都在服务器上。
-  Bot 平时用服务器那边的电脑（**Docker 沙盒** 或 **云电脑**），不用服务器自己。
+  Bot 平时用服务器那边的电脑（默认 **Docker 沙盒**，服务器上加了云电脑应用的也可以选 **云电脑**），不用服务器自己。
 
   **把任务派到你的 Mac**：有的事只有你的 Mac 上才做得了（那台 Mac 上登录着的 App 或网站、本地文件、只装在 Mac 上的软件）。
   在电脑面板下面的“你的 Mac”里点 **允许 Bot 把任务派到这台 Mac**，Mac 上会弹窗问你；同意后，服务器上的 Bot 派任务时可以指定在这台 Mac 上做，

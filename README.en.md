@@ -66,7 +66,7 @@ See [Features](docs/features.en.md) for the full list.
 
 | Client | What you get |
 |---|---|
-| 💻 **macOS desktop app** | Download the dmg and open it: about 40 MB with its own runtime, no Docker or Python. By default Bots use this computer: a browser, plus the screen, mouse and keyboard once you grant the permissions; you can switch to a Docker sandbox or a cloud computer. It keeps running in the menu bar after you close the window, and can also connect to your server, so the Bots there can send tasks that need your Mac to it. See [Desktop app](docs/desktop.md) (Chinese) |
+| 💻 **macOS desktop app** | Download the dmg and open it: about 40 MB with its own runtime, no Docker or Python. By default Bots use this computer: a browser, plus the screen, mouse and keyboard once you grant the permissions; you can switch to a Docker sandbox, or add a cloud computer from the app market. It keeps running in the menu bar after you close the window, and can also connect to your server, so the Bots there can send tasks that need your Mac to it. See [Desktop app](docs/desktop.md) (Chinese) |
 | 🖥️ **Server** | One `docker compose up` on a VPS or a machine at home keeps it always on; connect from a browser, the desktop app, your phone or a chat app. See [Deploy with Docker Compose](docs/docker.md) (Chinese) |
 | 📱 **iPhone app** (TestFlight) | Scan a QR code on your computer with the Camera to connect; approvals and finished tasks are pushed to your phone, encrypted, and readable on the lock screen. See [iPhone app](docs/mobile.md) (Chinese) |
 | 💬 **Chat apps** | Talk to your Bots from Telegram, Feishu/Lark, DingTalk, WeCom or Discord, with approvals as message buttons. See [Chat apps](docs/channels.md) (Chinese) |
@@ -91,7 +91,7 @@ Models run at the model provider, so no GPU is needed (running models locally wi
 | Setup | Minimum | Recommended | Disk |
 |---|---|---|---|
 | macOS desktop app, computer = this Mac | macOS 12, Apple silicon or Intel, 8 GB RAM | 16 GB RAM | app about 130 MB |
-| Server, cloud computer (Instabox) | 1 core, 1 GB | 2 cores, 2 GB | 5 GB |
+| Server, cloud computer (the Instabox app) | 1 core, 1 GB | 2 cores, 2 GB | 5 GB |
 | Server, local Docker computer | 2 cores, 4 GB | 4 cores, 8 GB | 10 GB |
 
 - The service itself takes about 110–170 MB of RAM, plus 20–60 MB for each app run with `npx` / `uvx`; the apps' npm and uv caches grow to about 1 GB.
@@ -115,7 +115,7 @@ docker compose up -d     # the first build takes 5–10 minutes; then open http:
 ```
 
 The first time you open it, a short setup guide walks you through adding a model provider, meeting your Bot (or installing one from a template) and connecting an app.
-See [Deploy with Docker Compose](docs/docker.md) (Chinese) for automatic HTTPS, using Instabox as the computer, and backups.
+See [Deploy with Docker Compose](docs/docker.md) (Chinese) for automatic HTTPS, using an Instabox cloud computer, and backups.
 
 <details>
 <summary>Run without Docker</summary>

@@ -393,7 +393,6 @@ a { color: var(--link); text-decoration: none; } a:hover { text-decoration: unde
 .pc-choice-main > b { display: flex; align-items: center; gap: 6px; font-size: var(--fs-4); }
 .pc-choice-main .tag { font-weight: 500; }
 .pc-choice-why { color: var(--warn); }
-.pc-choice-key { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pc-parallel { width: 90px; }
 /* 你的 Mac：派任务的去处，一台一行 */
 .pc-macs { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
@@ -481,8 +480,6 @@ a { color: var(--link); text-decoration: none; } a:hover { text-decoration: unde
 .mention-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .machine-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 12px; }
 .machine-list .kv { align-items: center; }
-.pc-key { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
-.pc-key .env-row { align-self: stretch; }
 
 /* ---------- 记忆 ---------- */
 .panel-head .panel-tabs { gap: 0; }   /* 右栏的标签样式见“右栏”段的 .panel-tabs.line */

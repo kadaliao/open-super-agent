@@ -1,5 +1,7 @@
-//! 应用市场和应用的接口：/api/market、/api/apps、/oauth、/api/vault、/api/rules、/api/mcp-apps。 里那一段。
+//! 应用市场和应用的接口：/api/market、/api/apps、/oauth、/api/vault、/api/rules、/api/mcp-apps。
+//! 云电脑（instabox）这个应用加上、停用、删掉时，设置里能选的电脑跟着变（computer/instabox.rs）。
 
+use crate::computer::instabox;
 use crate::i18n::Later;
 use crate::server::broadcast;
 use crate::web::{ApiError, Body, Q, Res, ok, qs};
@@ -64,6 +66,7 @@ async fn install_app(Path(item_id): Path<String>, Body(d): Body) -> Res {
         return app_out(&item_id);
     }
     let _ = mcp_hub::connect(&item_id, 150.0).await;
+    let pc = item_id == instabox::APP;
     if !mcp_hub::is_connected(&item_id) {
         let mut msg = mcp_hub::status_text(&item_id);
         if msg.is_empty() {
@@ -77,7 +80,21 @@ async fn install_app(Path(item_id): Path<String>, Body(d): Body) -> Res {
         }
         return Err(ApiError::bad(msg));
     }
+    if pc {
+        instabox::app_changed().await;
+    }
     app_out(&item_id)
+}
+
+/// 云电脑应用：有任务在用云电脑时不能停用、删掉
+fn pc_in_use(name: &str) -> Result<bool, ApiError> {
+    if !instabox::is_app(name) {
+        return Ok(false);
+    }
+    match instabox::busy() {
+        Some(who) => Err(ApiError::bad(t!("云电脑正在被用着（{who}），等用完再停用或删掉", who = who))),
+        None => Ok(true),
+    }
 }
 
 /// 对方不认密钥时常见的报错。状态码前后不能挨着数字（端口、编号里的 401 不算）
@@ -150,18 +167,23 @@ async fn app_action(Path((name, action)): Path<(String, String)>) -> Res {
     if mcp_hub::get(&name).is_none() {
         return Err(ApiError::not_found(t!("没有这个应用")));
     }
+    let pc = instabox::is_app(&name);
     match action.as_str() {
         "enable" | "reconnect" => {
             mcp_hub::save(&name, &json!({"enabled": true}))?;
             let _ = mcp_hub::connect(&name, 150.0).await;
         }
         "disable" => {
+            pc_in_use(&name)?;
             mcp_hub::save(&name, &json!({"enabled": false}))?;
             mcp_hub::disconnect(&name, false).await;
             mcp_hub::set_status(&name, Later::plain("未启用"));
         }
         "cancel" => mcp_oauth::cancel_login(&name),
         _ => return Err(ApiError::not_found(t!("未知操作"))),
+    }
+    if pc {
+        instabox::app_changed().await;
     }
     app_out(&name)
 }
@@ -184,8 +206,16 @@ async fn patch_app(Path(name): Path<String>, Body(d): Body) -> Res {
 }
 
 async fn delete_app(Path(name): Path<String>) -> Res {
+    let pc = pc_in_use(&name)?;
+    if pc {
+        instabox::before_remove().await;
+    }
     mcp_hub::disconnect(&name, false).await;
     mcp_hub::remove(&name);
+    if pc {
+        instabox::forget_choice();
+        instabox::app_changed().await;
+    }
     broadcast(json!({"type": "apps_changed"}));
     ok(json!({"ok": true}))
 }

@@ -1,8 +1,9 @@
 //! Instabox 后端：所有 Bot 共用一台 Firecracker 微虚拟机（agent-browser 模板）。
-//! API key：界面里填的（保险库）优先，没填用环境变量 INSTABOX_API_KEY。INSTABOX_API_URL 可以换地址（测试用假服务）。
 //!
-//! 接口依据 https://api.instabox.sh/v1/openapi.json 和 Instabox 文档编写。
-//! 需要 Instabox 的 API key（scope 至少 machines:write）：界面里填的（加密存在保险库里）优先，没填用环境变量 INSTABOX_API_KEY。
+//! 它是应用市场里的一个应用（instabox，type: builtin）：加上并启用了，设置 → 电脑 里才有“云电脑”可选；没加时 auto 不会选它。
+//! 以前在电脑设置里填 Key、或者有环境变量就自动用的，升级以后换回默认的电脑，不自动加上这个应用（2026-12-04 用户的决定）。
+//! API key：应用里填的（保险库 INSTABOX_API_KEY）优先，没填用环境变量 INSTABOX_API_KEY。INSTABOX_API_URL 可以换地址（测试用假服务）。
+//! 需要的权限至少 machines:write。接口依据 https://api.instabox.sh/v1/openapi.json 和 Instabox 文档编写。
 
 use super::base::{Backend, Computer, ComputerError, ExecResult, R, Vnc, check_enabled, err};
 use crate::db::{self, RowExt};
@@ -13,7 +14,10 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 use std::time::Duration;
 
+/// 保险库和环境变量里 API key 的名字（应用市场的字段 api_key 存进保险库也是这个名字）
 pub const KEY: &str = "INSTABOX_API_KEY";
+/// 应用市场里的名字
+pub const APP: &str = "instabox";
 
 pub fn api() -> String {
     std::env::var("INSTABOX_API_URL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "https://api.instabox.sh".into())
@@ -30,7 +34,17 @@ fn state_of(s: &str) -> &'static str {
     }
 }
 
-/// API key 从哪来：saved（界面里填的）/ env（环境变量）/ 空（没有）
+/// 应用市场里的云电脑加上了、也启用着
+pub fn app_on() -> bool {
+    crate::mcp_hub::all_apps_map().values().any(|a| a["catalog"] == APP && a["enabled"] == true)
+}
+
+/// 这个应用是不是云电脑（按清单认，不按名字）
+pub fn is_app(name: &str) -> bool {
+    crate::mcp_hub::get(name).is_some_and(|a| a["catalog"] == APP)
+}
+
+/// API key 从哪来：saved（应用里填的）/ env（环境变量）/ 空（没有）
 pub fn key_source() -> &'static str {
     if vault::get(KEY).is_some_and(|v| !v.is_empty()) {
         "saved"
@@ -48,48 +62,74 @@ fn key() -> R<String> {
 static HTTP: LazyLock<reqwest::Client> =
     LazyLock::new(|| reqwest::Client::builder().connect_timeout(Duration::from_secs(60)).timeout(Duration::from_secs(660)).build().expect("http"));
 
-/// 界面里填 API key：先试一下能不能列出机器，能用才存。换了 key 就忘掉之前记下的机器；那个账号里有以前给这里建的机器就接着用
-pub async fn save_key(key: &str) -> R<()> {
-    let key = key.trim();
-    let mut ours: Option<String> = None;
-    if !key.is_empty() {
-        let r = HTTP
-            .get(format!("{}/v1/machines", api()))
-            .header("X-API-Key", key)
-            .timeout(Duration::from_secs(15))
-            .send()
-            .await
-            .map_err(|e| ComputerError(t!("连不上 Instabox：{error}", error = e.to_string())))?;
+/// 应用连上时（mcp_hub 调）：先试一下 key 能不能列出机器，不能用就报错（添加时不会加上）。
+/// 记下的机器在这个账号里已经没有了（比如换了 key）就忘掉；没有记下的、账号里有以前给这里建的机器，就接着用那台
+pub async fn start_app() -> Result<(), String> {
+    let key = key().map_err(|e| e.0)?;
+    let mut all: Vec<Value> = vec![];
+    let mut cursor: Option<String> = None;
+    for _ in 0..10 {
+        let mut rb = HTTP.get(format!("{}/v1/machines", api())).header("X-API-Key", &key).timeout(Duration::from_secs(15));
+        if let Some(c) = &cursor {
+            rb = rb.query(&[("cursor", c)]);
+        }
+        let r = rb.send().await.map_err(|e| t!("连不上 Instabox：{error}", error = e.to_string()))?;
         let code = r.status().as_u16();
         if code == 401 || code == 403 {
-            return err(t!("Instabox 不认这个 API Key（{code}），检查一下有没有复制完整、权限里有没有 machines:write", code = code));
+            return Err(t!("Instabox 不认这个 API Key（{code}），权限里要有 machines:write", code = code));
         }
         let text = r.text().await.unwrap_or_default();
         if code >= 400 {
-            return err(format!("Instabox {code} {}", py::head(&text, 200)));
+            return Err(format!("Instabox {code} {}", py::head(&text, 200)));
         }
-        if let Ok(v) = serde_json::from_str::<Value>(&text) {
-            ours = v["machines"]
-                .as_array()
-                .and_then(|a| {
-                    a.iter().find(|m| !["deleting", "deleted"].contains(&m["state"].as_str().unwrap_or("")) && m["metadata"]["app"] == "open-super-agent")
-                })
-                .and_then(|m| m["id"].as_str().map(String::from));
+        let v: Value = serde_json::from_str(&text).unwrap_or_default();
+        all.extend(v["machines"].as_array().cloned().unwrap_or_default());
+        cursor = v["nextCursor"].as_str().filter(|s| !s.is_empty()).map(String::from);
+        if cursor.is_none() {
+            break;
         }
     }
-    if key == vault::get(KEY).unwrap_or_default() {
-        return Ok(());
+    let alive: Vec<&Value> = all.iter().filter(|m| !["deleting", "deleted"].contains(&m["state"].as_str().unwrap_or(""))).collect();
+    let saved = db::row("select ref from computers where bot_id=0 and backend='instabox'", []).map(|r| r.s(0));
+    if saved.as_ref().is_some_and(|mid| !alive.iter().any(|m| m["id"].as_str() == Some(mid.as_str()))) {
+        db::exec("delete from computers where backend='instabox'", []);
     }
-    if key.is_empty() {
-        vault::delete(KEY);
-    } else {
-        vault::put(KEY, key).map_err(ComputerError)?;
-    }
-    db::exec("delete from computers where backend='instabox'", []);
-    if let Some(o) = ours {
+    if db::row("select ref from computers where bot_id=0 and backend='instabox'", []).is_none()
+        && let Some(o) = alive.iter().find(|m| m["metadata"]["app"] == "open-super-agent").and_then(|m| m["id"].as_str())
+    {
         db::exec("insert or replace into computers(bot_id, backend, ref) values(0, 'instabox', ?)", params![o]);
     }
     Ok(())
+}
+
+/// 云电脑正在被任务用着：返回谁在用（停用、删掉应用前看一眼）
+pub fn busy() -> Option<String> {
+    let c = super::existing().filter(|c| c.kind() == "instabox")?;
+    let idle = {
+        let s = c.st.lock();
+        s.users.is_empty() && s.exclusive.is_empty()
+    };
+    if idle { None } else { Some(c.busy()) }
+}
+
+/// 应用加上、停用、删掉以后：设置里能选的电脑变了，告诉前端
+pub async fn app_changed() {
+    crate::server::broadcast(json!({"type": "settings_changed"}));
+    crate::server::broadcast(json!({"type": "computer", "computer": super::public_state(0).await}));
+}
+
+/// 删掉这个应用之前：云电脑开着就先暂停（删掉以后保险库里的 key 也没了，就停不了了）。云端的机器不删
+pub async fn before_remove() {
+    if let Some(c) = super::existing().filter(|c| c.kind() == "instabox") {
+        let _ = tokio::time::timeout(Duration::from_secs(30), c.pause()).await;
+    }
+}
+
+/// 设置里记着“用云电脑”的话，换回自动（删掉应用时用：再加回来不会自己换过去）
+pub fn forget_choice() {
+    if crate::settings::saved_computer_backend().as_deref() == Some("instabox") {
+        crate::settings::set_computer_backend("auto");
+    }
 }
 
 pub struct Instabox {

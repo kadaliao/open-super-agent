@@ -1,0 +1,43 @@
+title: 云电脑（Instabox）
+category: dev
+order: 60
+by: Instabox
+icon: {glyph: cloud, color: '#0EA5E9'}
+desc: Bot 的电脑换成 Instabox 上的一台云端机器，不占这台机器的内存
+about: Instabox（instabox.sh）提供云端的小型虚拟机，里面有浏览器和终端。添加以后，设置 → 电脑 里多出“云电脑”；选了它，所有 Bot 上网、跑命令、处理文件都在那台云端机器上，这台机器上不用开 Docker。
+can:
+- 上网、填表、截图，都在云端机器的浏览器里
+- 跑命令、处理文件，碰不到这台机器
+- 闲置一段时间自动暂停，下次用时接着来
+steps:
+- 在 instabox.sh 注册，建一个 API Key，权限要有 machines:write
+- 粘贴到下面
+link: https://instabox.sh
+link_label: 打开 Instabox
+note: 添加以后到 设置 → 电脑 里选“云电脑”才会换过去。按 Instabox 的价格计费，免费版只能有一台机器。删掉这个应用会换回默认的电脑（服务器上是 Docker 沙盒），云端的机器不会删。
+fields:
+- key: api_key
+  label: API Key
+  placeholder: 服务器设了环境变量 INSTABOX_API_KEY 的可以不填
+  secret: true
+  optional: true
+  nospace: true
+en:
+  title: Cloud computer (Instabox)
+  by: Instabox
+  desc: Run the bot's computer on a cloud machine at Instabox instead of this machine
+  about: Instabox (instabox.sh) runs small cloud virtual machines with a browser and a terminal. Adding it puts "Cloud computer" in Settings → Computer; pick it and every bot browses, runs commands and handles files on that cloud machine, with no Docker needed here.
+  can:
+  - Browse, fill in forms and take screenshots in the cloud machine's browser
+  - Run commands and handle files without touching this machine
+  - Pauses itself when idle and picks up where it left off next time
+  steps:
+  - Sign up at instabox.sh and create an API key with the machines:write permission
+  - Paste it below
+  link_label: Open Instabox
+  note: After adding it, pick "Cloud computer" in Settings → Computer to switch. Billed at Instabox's prices; the free plan allows one machine. Removing the app switches back to the default computer (the Docker sandbox on a server); the cloud machine itself isn't deleted.
+  fields:
+    api_key:
+      placeholder: Leave empty if the server has the INSTABOX_API_KEY environment variable
+connect:
+  type: builtin

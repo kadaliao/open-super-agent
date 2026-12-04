@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import RFB from '@novnc/novnc'
 import { api, useStore, setComputer, setMacs, setSettings, setTeachDraft } from '../store'
 import type { ComputerState, DesktopState, MacState, Settings, Teach } from '../types'
-import { lang, t, tn } from '../i18n'
+import { lang, t } from '../i18n'
 import BotAvatar from './BotAvatar'
 import { ask, notice } from './Dialog'
 import { isEnter } from '../keys'
@@ -64,31 +64,27 @@ export const PC_NAMES: Record<string, string> = { host: t('本机'), local: t('D
 const openPcSettings = () => window.dispatchEvent(new CustomEvent('osa-open-settings', { detail: 'computer' }))
 
 /** 设置 → 电脑：Bot 用哪台电脑干活（所有 Bot 共用一台），选好以后一直用它；电脑面板里只显示是哪台。
- *  App 自己独立运行时三种：本机（这台 Mac 上 Bot 自己的 Chrome，能操作整个屏幕）、Docker 沙盒、云电脑（Instabox）。
- *  服务器上只有 Docker 沙盒和云电脑（给哪几种由服务器定，computer_choices）：不用服务器自己当电脑。
- *  你的 Mac 不在这里：它们是派任务的去处，见电脑面板里的“你的 Mac”。云电脑还没填 API Key 时先填 Key。 */
+ *  App 自己独立运行时：本机（这台 Mac 上 Bot 自己的 Chrome，能操作整个屏幕）、Docker 沙盒；服务器上只有 Docker 沙盒（给哪几种由服务器定，computer_choices）。
+ *  云电脑（Instabox）是应用市场里的一个应用：加上了这里才多一个“云电脑”，API Key 在应用里填。
+ *  你的 Mac 不在这里：它们是派任务的去处，见电脑面板里的“你的 Mac”。 */
 export function ComputerSettings() {
   const s = useStore(x => x.settings) as Settings
   const botId = useStore(x => (x.bots.find(b => b.is_primary) || x.bots[0])?.id)
   const st = useStore(x => botId === undefined ? undefined : x.computers[botId])
   const toast = useToast()
   const [busy, setBusy] = useState('')
-  const [keyOpen, setKeyOpen] = useState(false)
-  const [keyVer, setKeyVer] = useState(0)   // 换过 Key：重新列账号里的机器
   const [pcs, setPcs] = useState(s.computer_parallel)
   useEffect(() => { if (botId !== undefined) api<ComputerState>(`/api/bots/${botId}/computer`).then(setComputer).catch(() => {}) }, [botId])
   const cur = s.computer_current || st?.backend || ''
   const can = (id: string) => s.computer_backends?.find(b => b.id === id)
   const ids = ['host', 'local', 'instabox'].filter(id => id === cur || !s.computer_choices || s.computer_choices.includes(id))
   const inUse = !!(st?.users?.length || st?.exclusive)
-  const key = can('instabox')?.key
   const save = async (body: object, done: string) => {
     try { setSettings(await api<Settings>('/api/settings', { method: 'PUT', body })); toast(done) }
     catch (e: any) { toast(e.message, true) }
   }
   const choose = async (id: string) => {
     if (id === cur || busy) return
-    if (id === 'instabox' && !can('instabox')?.ok) { setKeyOpen(true); return }
     setBusy(id)
     await save({ computer_backend: id }, t('已换成{name}，之后的任务都用它', { name: PC_NAMES[id] }))
     setBusy('')
@@ -96,7 +92,7 @@ export function ComputerSettings() {
   const desc: Record<string, string> = {
     host: t('就是这台 Mac：Bot 用它自己的一个 Chrome（和你的 Chrome 分开），给了权限还能看屏幕、操作别的 App。'),
     local: t('这台机器上的一个 Docker 容器，里面有浏览器和终端，碰不到容器外面的东西。浏览器开着时要占几百 MB 内存。'),
-    instabox: t('Instabox 上的一台云端机器，里面有浏览器和终端，不占这台机器的内存。要 Instabox 的 API Key。'),
+    instabox: t('Instabox 上的一台云端机器，里面有浏览器和终端，不占这台机器的内存。来自应用市场里的「云电脑（Instabox）」。'),
   }
   if (s.security?.demo) return <p className="muted">{t('演示服务器上没开电脑。')}</p>
   return (
@@ -106,7 +102,8 @@ export function ComputerSettings() {
         <div className="pc-choices" role="radiogroup">
           {ids.map(id => {
             const b = can(id)
-            const why = id === 'local' ? b?.why : id === 'host' && !b?.ok ? t('这台 Mac 上没找到 Chrome') : ''
+            const why = id === 'local' ? b?.why : id === 'host' && !b?.ok ? t('这台 Mac 上没找到 Chrome')
+              : id === 'instabox' && !b?.ok ? t('还没有 API Key：到应用市场的「云电脑（Instabox）」里填') : ''
             const off = (id !== cur && !!why) || inUse
             return (
               <label key={id} className={'pc-choice' + (id === cur ? ' on' : '') + (off && id !== cur ? ' off' : '')}>
@@ -115,59 +112,20 @@ export function ComputerSettings() {
                   <b>{PC_NAMES[id]}{id === cur && <span className="tag">{t('正在用')}</span>}{busy === id && <span className="muted small"> · {t('切换中…')}</span>}</b>
                   <span className="muted small">{desc[id]}</span>
                   {why && <span className="pc-choice-why small">{why}</span>}
-                  {id === 'instabox' && (
-                    <span className="pc-choice-key small">
-                      <span className="muted">{key === 'saved' ? t('API Key：在这里填过') : key === 'env' ? t('API Key：来自环境变量 INSTABOX_API_KEY') : t('还没填 API Key')}</span>
-                      {!keyOpen && <button type="button" className="ghost-btn" onClick={e => { e.preventDefault(); setKeyOpen(true) }}>{key ? t('换 API Key') : t('填 API Key')}</button>}
-                    </span>)}
                 </span>
               </label>)
           })}
         </div>
-        {keyOpen && <InstaboxKey saved={key === 'saved'} onClose={() => setKeyOpen(false)} onDone={async () => {
-          setKeyOpen(false); setKeyVer(v => v + 1)
-          if (cur !== 'instabox') await save({ computer_backend: 'instabox' }, t('已换成{name}，之后的任务都用它', { name: PC_NAMES.instabox }))
-          else toast(t('已保存'))
-        }} />}
       </Section>
       {cur === 'instabox' && botId !== undefined && can('instabox')?.ok &&
         <Section title={t('云电脑用哪台机器')} desc={t('Instabox 账号里已经有机器的话，可以直接用，不用新建（免费版只能有一台）。')}>
-          <MachinePicker key={keyVer} botId={botId} onErr={e => { if (e) toast(e, true) }} always />
+          <MachinePicker botId={botId} onErr={e => { if (e) toast(e, true) }} always />
         </Section>}
       <Section title={t('同时用电脑的任务')} desc={t('几个后台任务可以同时用电脑，每个开一个浏览器窗口，登录状态共用；多了排队。电脑内存小就调小（1–8）')}>
         <input className="pc-parallel" type="number" min={1} max={8} value={pcs} onChange={e => setPcs(Number(e.target.value))}
           onBlur={() => { if (pcs && pcs !== s.computer_parallel) save({ computer_parallel: pcs }, t('已保存，马上生效')) }} />
       </Section>
     </>
-  )
-}
-
-/** 填云电脑（Instabox）的 API Key：服务器先试一下能不能用，能用才加密存起来。saved：以前在这里填过（可以删掉，回到环境变量）。 */
-function InstaboxKey({ saved, onDone, onClose }: { saved: boolean; onDone: () => void; onClose: () => void }) {
-  const [key, setKey] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const save = async (k: string) => {
-    setBusy(true); setErr('')
-    try { setSettings(await api<Settings>('/api/computer/instabox-key', { method: 'PUT', body: { key: k } })); onDone() }
-    catch (e: any) { setErr(e.message) }
-    finally { setBusy(false) }
-  }
-  return (
-    <div className="pc-key">
-      <div className="muted small">
-        {tn('云电脑用的是 Instabox：在 {site} 注册，建一个 API Key（权限要有 machines:write），粘贴到这里。Key 加密保存，之后不会再显示。',
-          { site: <a href="https://instabox.sh" target="_blank" rel="noreferrer">instabox.sh</a> })}
-      </div>
-      <div className="env-row">
-        <input type="password" value={key} autoFocus placeholder="API Key" autoComplete="off" disabled={busy}
-          onChange={e => setKey(e.target.value)} onKeyDown={e => { if (isEnter(e) && key.trim()) save(key) }} />
-        <button className="btn primary" disabled={busy || !key.trim()} onClick={() => save(key)}>{busy ? t('检查中…') : t('保存')}</button>
-        <button className="btn" disabled={busy} onClick={onClose}>{t('取消')}</button>
-      </div>
-      {saved && <button className="ghost-btn" disabled={busy} onClick={() => save('')}>{t('删掉这里填的 Key')}</button>}
-      {err && <div className="error-line">{err}</div>}
-    </div>
   )
 }
 

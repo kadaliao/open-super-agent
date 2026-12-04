@@ -93,15 +93,16 @@ The README lists the highlights; this is the full list. For setup see [Configura
 - The computer is one of these three; the first two are free:
   - this computer: the default in the desktop app, no Docker needed. Bots get their own browser window (a profile apart from your everyday one) and, once you grant the permissions, the whole screen, mouse and keyboard;
   - a Linux desktop (Chromium and a terminal) in local Docker;
-  - an [Instabox](https://instabox.sh) cloud machine.
+  - an [Instabox](https://instabox.sh) cloud machine (an app in the app market).
 
-  Choose in Settings → Bot computer and it stays that way: all three in the desktop app; Docker or the cloud machine on a server (a server never uses itself as the computer).
+  Choose in Settings → Bot computer and it stays that way: this computer by default in the desktop app, Docker by default on a server (a server never uses itself as the computer).
+  The cloud machine is an app in the app market; it shows up as a choice once you add it.
 - **Send tasks to your Mac**: when the service runs on a server, some jobs can only be done on your Mac (apps you're signed in to, local files). Once you allow it in the Mac desktop app,
   Bots on the server can send a task to that Mac; you can add several Macs, each with its own terminal switch. See [Desktop app](desktop.md) (Chinese).
 - On this computer it is more careful: uploading files, writing files and clicking "send / publish / pay" all ask first, files stay inside the workspace folder, and the terminal is off by default;
   each task asks before it first uses the screen, and the Bot stops as soon as you move the mouse or press a key.
 
-<img src="images/settings-computer.webp" width="640" alt="Settings → Bot computer: This computer, Docker sandbox or cloud computer, and how many tasks may use the computer at once">
+<img src="images/settings-computer.webp" width="640" alt="Settings → Bot computer: This computer or Docker sandbox, and how many tasks may use the computer at once">
 
 ## Web search and reading
 

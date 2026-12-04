@@ -100,8 +100,9 @@ OSA_DATA_DIR=/tmp/osa-test OSA_CONFIG=/tmp/osa-test/config.yaml server/target/de
 
 本地电脑是共用的（容器 `osa-computer`），测试和正式实例会操作同一台电脑，不要同时跑。用 Docker Compose 跑的实例用的是 compose 里自己的 `computer` 容器，和它分开。
 
-`computer.backend` 默认是 `auto`：有 Instabox 的 API Key（环境变量 `INSTABOX_API_KEY`，或者界面上填进保险库的）就用 Instabox。本机设了这个变量时，测试实例
-会操作 Instabox 上那台（可能正是服务器上正式在用的）电脑。测试时在复制的配置里写 `backend: local`，并且 `env -u INSTABOX_API_KEY` 启动。
+`computer.backend` 默认是 `auto`：桌面 App 里是本机，别处是 Docker 沙盒。云电脑（Instabox）要在应用市场里加上才会用，
+但复制来的数据里如果加着云电脑应用、又选了它，测试实例会操作 Instabox 上那台（可能正是服务器上正式在用的）电脑。
+测试时在复制的配置里写 `backend: local`，并且 `env -u INSTABOX_API_KEY` 启动；
 设置 → Bot 用的电脑 里选过的存在数据库里（`settings` 表 `overrides` 的 `computer_backend`），比 `config.yaml` 优先，副本里选过云电脑的话先把它去掉。
 复制的数据库里有聊天软件连接和定时任务的话，先停掉（`update channels set enabled=0`、`update routines set enabled=0`），
 免得测试实例去抢正式机器人的消息、跑定时任务。

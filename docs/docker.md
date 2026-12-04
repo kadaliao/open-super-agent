@@ -75,14 +75,15 @@ docker compose --profile https up -d
 
 服务器上已经有 Caddy 或 nginx 的话，不用这个 profile，把域名反代到 `127.0.0.1:8765` 就行，写法见 [配置 → 部署到公网服务器](configuration.md#部署到公网服务器)。
 
-## 电脑用 Instabox
+## 电脑用云电脑（Instabox）
 
-服务器内存小、不想在上面跑桌面和浏览器时，电脑改用 Instabox 云主机：
+默认的电脑是 compose 里的 Docker 沙盒。服务器内存小、不想在上面跑桌面和浏览器时，可以改用 Instabox 的云主机，它是应用市场里的一个应用：
 
-1. `.env` 里设 `INSTABOX_API_KEY`（`computer.backend` 保持 `auto` 就会用它，也可以在 `config.yaml` 里写成 `instabox`）。
-   也可以不写 `.env`：打开后在 设置 → 电脑 选“云电脑”，在那里填 API Key（加密存进保险库）。
-2. 用 `docker compose up -d osa` 启动，只构建、启动服务，不起电脑容器。设置里的 Docker 沙盒会显示“电脑容器没开”，选不了；
-   不想让它出现，在 `config.yaml` 里写 `computer.choices: [instabox]`。
+1. 打开网页，在应用市场里加上「云电脑（Instabox）」，填 API Key（加密存进保险库）。也可以在 `.env` 里设 `INSTABOX_API_KEY`，添加时就不用填了；
+   只设环境变量、不加应用是不会换的。
+2. 到 设置 → 电脑 里选“云电脑”。
+3. 以后只用 `docker compose up -d osa` 启动，只构建、启动服务，不起电脑容器。设置里的 Docker 沙盒会显示“电脑容器没开”，选不了；
+   不想让它出现，在 `config.yaml` 里写 `computer.choices: [instabox]`。删掉云电脑应用以后电脑会换回 Docker 沙盒，记得先把电脑容器起来。
 
 ## 选项
 

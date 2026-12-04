@@ -1,4 +1,5 @@
-"""电脑：右栏的电脑面板、接手 / 交还、资料库里电脑里的文件、send_file、电脑里跑代码和终端、浏览器、VNC 画面，Instabox 的机器。
+"""电脑：右栏的电脑面板、接手 / 交还、资料库里电脑里的文件、send_file、电脑里跑代码和终端、浏览器、VNC 画面，
+云电脑（Instabox，应用市场里的应用）。
 
 Docker 的电脑用真的 osa-computer:2 镜像（没装 Docker、没有这个镜像就跳过，测试里不构建镜像）：测试自己起一个容器，
 再在本机起一个假的 computerd（unix socket，把请求转成 docker exec），两个版本都按 Docker Compose 部署的办法
@@ -371,37 +372,78 @@ class FakeInstabox:
 @pytest.fixture(scope="module")
 def ibox(llm):
     f = FakeInstabox()
+    # 环境变量里有 Instabox 的 key、电脑是 auto：应用市场里没加云电脑，照样用 Docker 沙盒
     s = Server(llm, env={"INSTABOX_API_URL": f.url, "INSTABOX_API_KEY": "env-key"},
-               config={"computer": {"enabled": True, "backend": "instabox", "parallel": 3}})
+               config={"computer": {"enabled": True, "backend": "auto", "parallel": 3}})
     yield s, f
     s.stop()
     f.httpd.shutdown()
 
 
+def _cloud(s):
+    """(现在用哪台, 能选哪几种, 云电脑那一项, 设置里记着的)"""
+    st = s.get("/api/settings")
+    return (st["computer_current"], st["computer_choices"], next(x for x in st["computer_backends"] if x["id"] == "instabox"),
+            st["computer_backend"])
+
+
+def test_instabox_needs_app(ibox):
+    s, f = ibox
+    cur, choices, ib, _ = _cloud(s)
+    assert cur == "local" and "instabox" not in choices and ib["app"] is False and ib["ok"] is False
+    r = s.http.put("/api/settings", json={"computer_backend": "instabox"})
+    assert r.status_code == 400 and "应用市场" in r.json()["detail"]
+    assert s.http.put("/api/computer/instabox-key", json={"key": "good-key"}).status_code >= 400   # 以前填 key 的接口没了
+    it = next(i for i in s.get("/api/apps")["catalog"] if i["id"] == "instabox")
+    assert it["kind"] == "token" and it["remote"] is True and it["fields"][0]["key"] == "api_key" and it["fields"][0]["optional"] is True
+    # 填错的 key：Instabox 不认，不加上
+    r = s.http.post("/api/market/instabox", json={"values": {"api_key": "wrong"}})
+    assert r.status_code == 400 and "401" in r.json()["detail"], r.json()
+    assert not any(a["name"] == "instabox" for a in s.get("/api/apps")["apps"])
+    assert _cloud(s)[2]["key"] == "env"   # 没加上：填的 key 也没留下
+
+
+def test_instabox_app(ibox):
+    s, f = ibox
+    a = s.post("/api/market/instabox", {"values": {"api_key": "good-key"}})
+    assert a["state"] == "connected" and a["tools"] == [] and a["type"] == "builtin"
+    # 加上了只是多一种可选，不自己换过去
+    cur, choices, ib, saved = _cloud(s)
+    assert cur == "local" and "instabox" in choices and ib == {"id": "instabox", "ok": True, "key": "saved", "app": True} and saved == "auto"
+    out = s.put("/api/settings", {"computer_backend": "instabox"})
+    assert out["computer_current"] == "instabox"
+    assert any(r[2] == "good-key" for r in f.requests)
+
+
 def test_instabox_machines(ibox):
     s, f = ibox
     bot = _bot(s)
+    # 连上时账号里有以前给这里建的机器（m_ours），就接着用它
     st = s.get(f"/api/bots/{bot['id']}/computer")
-    assert st["backend"] == "instabox" and st["state"] == "none"
+    assert st["backend"] == "instabox" and st["state"] == "paused" and st["machine_id"] == "m_ours"
     m = s.get("/api/computer/machines")
     assert m["backend"] == "instabox" and m["fixed"] is False
     assert [x["id"] for x in m["machines"]] == ["m_ours", "m_other"]
     assert m["machines"][0] == {"id": "m_ours", "name": "osa-computer", "state": "paused", "template": "agent-browser",
-                                "created": "2026-11-01T00:00:00Z", "ours": True, "current": False}
+                                "created": "2026-11-01T00:00:00Z", "ours": True, "current": True}
     assert s.http.post("/api/computer/use", json={"machine_id": "m_nope"}).status_code == 404
     st = s.post("/api/computer/use", {"machine_id": "m_other"})
     assert st["state"] == "running" and st["machine_id"] == "m_other"
     assert [x["current"] for x in s.get("/api/computer/machines")["machines"]] == [False, True]
-    assert any(r[2] == "env-key" for r in f.requests)
+    # 选的那台在账号里没了（比如换了 key）：重新连接时忘掉它，回到以前给这里建的那台
+    f.machines["m_other"]["state"] = "deleted"
+    s.post("/api/apps/instabox/reconnect")
+    assert [(x["id"], x["current"]) for x in s.get("/api/computer/machines")["machines"]] == [("m_ours", True)]
 
 
-def test_instabox_key(ibox):
+def test_instabox_disable_remove(ibox):
     s, f = ibox
-    r = s.http.put("/api/computer/instabox-key", json={"key": "wrong"})
-    assert r.status_code == 400 and "401" in r.json()["detail"]
-    out = s.put("/api/computer/instabox-key", {"key": "good-key"})
-    assert next(x for x in out["computer_backends"] if x["id"] == "instabox")["key"] == "saved"
-    # 换了 key：忘掉之前选的机器，那个账号里有以前给这里建的机器就接着用
-    assert [x["current"] for x in s.get("/api/computer/machines")["machines"]] == [True, False]
-    out = s.put("/api/computer/instabox-key", {"key": ""})
-    assert next(x for x in out["computer_backends"] if x["id"] == "instabox")["key"] == "env"
+    s.post("/api/apps/instabox/disable")
+    cur, choices, ib, saved = _cloud(s)
+    assert cur == "local" and "instabox" not in choices and ib["app"] is False and saved == "instabox"
+    s.post("/api/apps/instabox/enable")   # 停用再启用：还是用它
+    assert _cloud(s)[0] == "instabox"
+    assert s.http.delete("/api/apps/instabox").status_code == 200
+    cur, choices, ib, saved = _cloud(s)
+    assert cur == "local" and "instabox" not in choices and saved == "auto"   # 删掉：换回默认，再加回来也不会自己换过去
+    assert ib == {"id": "instabox", "ok": False, "key": "env", "app": False}   # 应用里填的 key 跟着删了

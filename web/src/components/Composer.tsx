@@ -48,7 +48,8 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
         ...members.filter(b => b.name.toLowerCase().startsWith(q)).map(b => ({ key: b.name, label: '@' + b.name, hint: 'Bot' })),
         ...('所有人'.startsWith(q) || 'everyone'.startsWith(q) ? [{ key: ALL, label: '@' + ALL, hint: t('每个 Bot 都回答') }] : []),   // i18n-ignore：两种写法都能匹配
       ] : []),
-      ...apps.map(a => ({ a, title: catalog.find(c => c.id === (a.catalog || a.name))?.title || tc('app', '应用') }))
+      ...apps.filter(a => !(a.connected && !a.tools.length))   // 连上了却没有工具的（云电脑）没什么可 @ 的
+        .map(a => ({ a, title: catalog.find(c => c.id === (a.catalog || a.name))?.title || tc('app', '应用') }))
         .filter(({ a, title }) => a.name.startsWith(q) || (q && title.toLowerCase().includes(q)))
         .map(({ a, title }) => ({ key: a.name, label: '@' + a.name, hint: title + ' · ' + (a.connected ? t('{n} 个工具', { n: a.tools.length }) : t('未连接')) }))]
     : slash

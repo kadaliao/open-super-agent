@@ -197,7 +197,7 @@ connect:
 
 | 键 | 说明 |
 |---|---|
-| `type` | `http`（远程地址）、`sse`（只有旧版 SSE 地址的远程应用）、`stdio`（在服务器上启动一个进程），或者 `builtin`（OSA 自己写代码接的，不是 MCP：桌面版的 Open Artifact 见 `server/crates/osa/src/artifacts.rs`，文档 `docs` 见 `server/crates/osa/src/docs.rs`；不能写别的键） |
+| `type` | `http`（远程地址）、`sse`（只有旧版 SSE 地址的远程应用）、`stdio`（在服务器上启动一个进程），或者 `builtin`（OSA 自己写代码接的，不是 MCP：桌面版的 Open Artifact 见 `server/crates/osa/src/artifacts.rs`，文档 `docs` 见 `server/crates/osa/src/docs.rs`，云电脑 `instabox` 见 `server/crates/osa/src/computer/instabox.rs`；不能写别的键，`fields` 里的字段由 OSA 的代码自己读，不用写进 `connect`） |
 | `url`、`headers`、`oauth` | 远程应用用。`url` 以 `https://` 开头，或者整个由用户填（`'{url}'`），或者用户填的开头加路径（`'{site}/mcp'`）。`headers` 的值都要是文字。`oauth` 写 `true`，或者写 `client_id`、`client_secret`、`scope`、`params`（见上面） |
 | `command`、`args`、`env` | 本机运行的应用用。数字要加引号，比如 `'993'` |
 

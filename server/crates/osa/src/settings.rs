@@ -30,6 +30,23 @@ fn load() -> Map<String, Value> {
     memory::setting("overrides").and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
+/// 界面上选过的电脑（没选过是 None，用 config.yaml 的）
+pub fn saved_computer_backend() -> Option<String> {
+    load().get("computer_backend").and_then(|b| b.as_str()).map(String::from)
+}
+
+/// 直接改“用哪台电脑”（不做 update 里的那些检查）：auto 是清掉、回到 config.yaml 的。云电脑应用加上、删掉时用
+pub fn set_computer_backend(b: &str) {
+    let mut o = load();
+    if b == "auto" {
+        o.remove("computer_backend");
+    } else {
+        o.insert("computer_backend".into(), json!(b));
+    }
+    memory::set_setting("overrides", &Value::Object(o));
+    apply();
+}
+
 // 电脑：用哪种、能用哪几种（computer::pc）
 pub use crate::computer::pc;
 
@@ -238,6 +255,9 @@ pub fn save(data: &Value) -> Result<Value, String> {
         let b = if py::truthy(&data["computer_backend"]) { py::str_of(&data["computer_backend"]) } else { "auto".into() };
         if b != "auto" && !pc::BACKENDS.contains(&b.as_str()) {
             return Err(crate::t!("没有这种电脑：{name}", name = b));
+        }
+        if b == "instabox" && !crate::computer::instabox::app_on() {
+            return Err(crate::t!("先在应用市场里添加「云电脑（Instabox）」"));
         }
         let cur = config::get_str("computer.backend");
         if pc::BACKENDS.contains(&b.as_str()) && !pc::choices().contains(&b.as_str()) && b != cur {

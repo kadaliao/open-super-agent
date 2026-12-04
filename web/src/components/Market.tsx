@@ -212,7 +212,8 @@ export function Sheet({ item, app, initErr, onClose, onEdit }: { item?: CatalogI
         <div className="m-sheet-body">
           {app && <div className="m-status">
             <StateTag app={app} />
-            <span className="muted small">{app.connected ? t('{n} 个工具 · 聊天里用 @{name}', { n: app.tools.length, name: app.name }) : app.status}</span>
+            {/* 没有工具的（云电脑：只是换了 Bot 的电脑）显示服务端的状态 */}
+            <span className="muted small">{app.connected && app.tools.length ? t('{n} 个工具 · 聊天里用 @{name}', { n: app.tools.length, name: app.name }) : app.status}</span>
           </div>}
 
           {item && app && item.kind === 'oauth' && !app.oauth && !app.catalog && <div className="m-connect">

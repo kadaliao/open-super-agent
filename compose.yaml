@@ -38,7 +38,7 @@ services:
 
   # Bot 的电脑（Docker 沙盒）：虚拟桌面 + Chromium + 终端，所有 Bot 共用。常驻运行，闲置时只关掉里面的浏览器。
   # 服务不挂 docker.sock（那等于宿主机的 root），只经 computer-socket 卷里的 unix socket 让这里执行命令、转发画面；
-  # 电脑单独一个网络，能上网，但连不到服务。只用云电脑（Instabox）时：docker compose up -d osa（不启动这个）
+  # 电脑单独一个网络，能上网，但连不到服务。在应用市场里加上云电脑（Instabox）、只用它时：docker compose up -d osa（不启动这个）
   computer:
     build:
       context: osa/computer/image

@@ -265,7 +265,9 @@ pub fn parse(name: &str, m: &Value) -> Result<Value, String> {
     let keys: BTreeSet<String> = fields.iter().filter_map(|f| f["key"].as_str().map(String::from)).collect();
     let mut used = check_connect(mo.get("connect"), &keys, &mut bad);
     used.extend(check_checks(mo.get("check"), &keys, &mut bad));
-    for k in keys.difference(&used) {
+    // OSA 自己接的应用（builtin）由它的代码读字段（比如云电脑的 API Key，存在保险库里），不写在 connect 里
+    let builtin = mo.get("connect").and_then(|c| c.get("type")).and_then(|t| t.as_str()) == Some("builtin");
+    for k in keys.difference(&used).filter(|_| !builtin) {
         bad.push(format!("字段 {k} 没有用在 connect 或 check 里"));
     }
     check_en(mo.get("en"), mo, &fields, &mut bad, &text, &texts);
@@ -536,7 +538,7 @@ fn check_connect(c: Option<&Value>, keys: &BTreeSet<String>, bad: &mut Vec<Strin
             }
         }
     } else if t == "builtin" {
-        // OSA 自己接的应用（Open Artifact），没有别的连接参数
+        // OSA 自己接的应用（Open Artifact、文档、云电脑），没有别的连接参数
         for k in co.keys().filter(|k| *k != "type") {
             bad.push(format!("OSA 自己接的应用（type: builtin）不能写 {k}"));
         }
@@ -673,7 +675,13 @@ pub fn public() -> Vec<Value> {
             o.insert("fields".into(), json!(fields));
             o.entry("example").or_insert(json!(""));
             o.entry("about").or_insert(json!(""));
-            o.insert("remote".into(), json!(!matches!(it["connect"]["type"].as_str(), Some("stdio") | Some("builtin"))));
+            // builtin 里只有云电脑是连别处的服务（添加时不用下载什么）
+            let remote = match it["connect"]["type"].as_str() {
+                Some("stdio") => false,
+                Some("builtin") => it["id"] == crate::computer::instabox::APP,
+                _ => true,
+            };
+            o.insert("remote".into(), json!(remote));
             o.insert("recommended".into(), json!(it["recommended"] == true));
             Value::Object(o)
         })

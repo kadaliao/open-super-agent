@@ -9,7 +9,7 @@
 |---|---|---|
 | `DEEPSEEK_API_KEY` | 否 | 默认配置用的 DeepSeek 的 key。也可以不设，在 设置 → 模型 里填 |
 | `OSA_PASSWORD` | 部署到公网时必需 | 登录密码，设置后要先登录才能用；不设置则不用登录，只适合本机或内网 |
-| `INSTABOX_API_KEY` | 否 | 云电脑（Instabox）的 API Key。也可以在 设置 → Bot 用的电脑 里填（填的优先）；`computer.backend: auto` 时有它就用云电脑 |
+| `INSTABOX_API_KEY` | 否 | 云电脑（Instabox）的 API Key，只有在应用市场里加上了「云电脑（Instabox）」才用；应用里填的优先。只设这个变量不会换电脑 |
 | `OSA_VAULT_KEY` | 否 | 保险库的主密钥；不设时自动生成 `data/vault.key`（见 [确认规则与保险库](#确认规则与保险库)） |
 | `TAVILY_API_KEY`、`BRAVE_API_KEY`、`BOCHA_API_KEY`、`JINA_API_KEY`、`X_BEARER_TOKEN`、`SCRAPECREATORS_API_KEY` | 否 | 搜索和读网页各家的密钥，没在 设置 → 搜索和读网页 里填时用（见 [搜索和读网页](#搜索和读网页)） |
 | `OSA_WEBHOOK_TOKEN` | 否 | 旧版 webhook 地址 `/hooks/<名字>` 的鉴权；没设置时旧地址只接受本机发来的请求。新的事件地址自带密钥，不用它（见 [事件](events.md)） |
@@ -263,7 +263,7 @@ limits:
 ```yaml
 computer:
   enabled: true
-  backend: auto          # Bot 电脑用哪种：auto（桌面 App 独立运行时是本机；否则有 Instabox 的 API Key 用 Instabox、没有用本地 Docker），也可以写 instabox / local / host
+  backend: auto          # Bot 电脑用哪种：auto（桌面 App 独立运行时是本机，否则是 Docker 沙盒），也可以写 local / host / instabox（instabox 要先在应用市场里加上云电脑）
   parallel: 3            # 几个任务可以同时用电脑，多了排队；设置 → Bot 用的电脑 里也能改
   width: 1280
   height: 800
@@ -273,29 +273,31 @@ computer:
   chrome_path: ""        # 本机：Bot 的浏览器用哪个 Chrome，留空按常见位置找
   host_shell: false      # 本机的终端，默认关
   host_desktop: true     # 本机是 Mac 时，给了权限就能操作整个屏幕；false 只用浏览器
-  # choices: [instabox]  # 设置里给选哪几种（host / local / instabox），不写就是全部
+  # choices: [local]     # 设置里给选哪几种（host / local / instabox），不写就是全部
 ```
 
 用哪台电脑在 **设置 → Bot 用的电脑** 里选，选好以后一直用它（存在设置里，覆盖 `backend`）。电脑面板上只显示是哪台，点“换电脑”打开这一页：
 
-<img src="images/settings-computer.webp" width="640" alt="设置 → Bot 用的电脑：本机、Docker 沙盒（正在用）、云电脑三选一，云电脑还没填 API Key；下面是同时用电脑的任务数">
+<img src="images/settings-computer.webp" width="640" alt="设置 → Bot 用的电脑：本机、Docker 沙盒（正在用）两种可选；下面是同时用电脑的任务数">
 
-- 桌面 App 独立运行时：**本机**（这台 Mac）、**Docker 沙盒**（`local`）、**云电脑**（`instabox`）三选一，默认本机。
-- 服务器上：**Docker 沙盒**、**云电脑** 二选一。服务器从不用它自己当电脑：Bot 在服务器上直接开浏览器、执行命令太危险
-  （服务器多半用 root 跑，Chrome 还得关掉自己的沙箱）。`config.yaml` 里写了 `host` 也会换成 Docker 沙盒或云电脑；
+- 桌面 App 独立运行时：**本机**（这台 Mac）、**Docker 沙盒**（`local`）二选一，默认本机。
+- 服务器上只有 **Docker 沙盒**，也是默认的。服务器从不用它自己当电脑：Bot 在服务器上直接开浏览器、执行命令太危险
+  （服务器多半用 root 跑，Chrome 还得关掉自己的沙箱）。`config.yaml` 里写了 `host` 也会换成 Docker 沙盒；
   `host` 只在你自己的 Mac 上有（桌面 App 独立运行，或者在 Mac 上直接跑 `osa-server`）。
   要用你自己 Mac 上才有的东西，让 Bot 把那个任务派到你的 Mac（见下面“派任务到你的 Mac”），而不是换电脑。
-- 云电脑要 Instabox 的 API Key：第一次选时在这一页填（“填 API Key”），服务先试一下能不能用，能用才加密存进保险库（名字 `INSTABOX_API_KEY`）；
-  这里填的优先，没填用环境变量 `INSTABOX_API_KEY`。换了 Key（可能是另一个账号）会接着用那个账号里以前给这里建的机器。
-  选了云电脑以后，下面还能选用账号里的哪台机器（“云电脑用哪台机器”）。
+- **云电脑**（`instabox`）是应用市场里的一个应用「云电脑（Instabox）」：加上并启用了，这一页才多出“云电脑”可选，加上了也不会自己换过去。
+  添加时填 Instabox 的 API Key（权限要有 `machines:write`），服务先试一下能不能用，能用才加上，Key 加密存进保险库（名字 `INSTABOX_API_KEY`）；
+  服务器设了环境变量 `INSTABOX_API_KEY` 的可以不填。连上时，记下的机器在账号里没有了（比如换了 Key）就忘掉，
+  账号里有以前给这里建的机器就接着用那台。选了云电脑以后，下面还能选用账号里的哪台机器（“云电脑用哪台机器”）。
+  停用这个应用会换回默认的电脑，再启用接着用云电脑；删掉应用也换回默认的电脑，云端的机器不删。有任务正在用云电脑时不能停用、删掉。
 - 同一页还能改“同时用电脑的任务”（就是 `parallel`）。
 - 有任务正在用电脑时不能换，等它们用完再换。换电脑时旧的那台会暂停（本机关掉 Bot 的 Chrome，Docker 容器暂停，Instabox 挂起），下次换回来接着用。
-- 不想让人选某种（比如服务器内存小、不想在上面跑 Docker），在 `computer.choices` 里只列要给的，比如 `[instabox]`；正在用的那种不受影响。
+- 不想让人选某种，在 `computer.choices` 里只列要给的，比如 `[local]`；正在用的那种不受影响。
 - 演示服务器（`security.demo: true`）上不能换电脑，这一页只写着“演示服务器上没开电脑”。
 
 | backend | 说明 |
 |---|---|
-| `instabox` | Firecracker 微虚拟机，电脑关机也照常跑；暂停时保留内存。需要权限为 `machines:write` 的 API key。 |
+| `instabox` | 云电脑：Instabox 的 Firecracker 微虚拟机，电脑关机也照常跑；暂停时保留内存。要先在应用市场里加上「云电脑（Instabox）」。 |
 | `local` | Docker 沙盒。服务直接跑在机器上时，服务自己建容器 `osa-computer`，数据在 `data/computers/shared`（环境变量 `OSA_COMPUTER_DATA` 可以换成命名卷）；用 Docker Compose 部署时是 compose 里常驻的 `computer` 容器，服务经 `OSA_COMPUTER_SOCKET` 指的 unix socket 找它，不碰 Docker，见 [Docker 部署](docker.md)。VNC 只监听容器内部、不映射到宿主机端口，由服务端经 `docker exec` 转发给浏览器。 |
 | `host` | 服务所在那台 Mac 上的浏览器（桌面 App，或者在自己 Mac 上直接跑 `osa-server`、在浏览器里用）。服务器（Linux）上不能用。 |
 
@@ -742,7 +744,7 @@ server {
 
 改完 `nginx -t && systemctl reload nginx`。
 
-服务器内存小或者不想装 Docker 时，电脑用 Instabox：在 设置 → Bot 用的电脑 里选“云电脑”、填 API Key；或者设置环境变量 `INSTABOX_API_KEY`，并把 `computer.backend` 写成 `instabox`。
+服务器内存小或者不想装 Docker 时，电脑可以用云电脑：在应用市场里加上「云电脑（Instabox）」，再到 设置 → Bot 用的电脑 里选“云电脑”。
 
 应用（MCP）里用 `npx` 的（文件系统、GitHub、Notion）要装 Node ≥ 20，用 `uvx` 的（网页抓取）要装 uv。
 Ubuntu 18.04 这类 glibc 低于 2.28 的系统跑不了官方的 Node，可以用 [unofficial-builds](https://unofficial-builds.nodejs.org/download/release/) 里的 `linux-x64-glibc-217` 版本。

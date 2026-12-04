@@ -1,5 +1,5 @@
 //! 用哪种电脑、能选哪几种、这台机器上能不能用：backend_name / choices / available / docker_problem，
-//! 以及找 Chrome 的 chrome_path。
+//! 以及找 Chrome 的 chrome_path。云电脑（Instabox）是应用市场里的应用，加上了才能选（instabox.rs）。
 use crate::{config, i18n, security};
 use serde_json::{Value, json};
 
@@ -13,22 +13,30 @@ pub fn key_source() -> &'static str {
     super::instabox::key_source()
 }
 
+/// 这种电脑现在能不能选：host 要服务器锁开着，云电脑要在应用市场里加上
+fn usable(b: &str) -> bool {
+    match b {
+        "host" => host_allowed(),
+        "local" => true,
+        "instabox" => super::instabox::app_on(),
+        _ => false,
+    }
+}
 
+/// 现在用哪种电脑。auto（或者选的那种现在用不了，比如云电脑应用删掉了）：桌面 App 里是本机，别处是 Docker 沙盒。
+/// 云电脑只有在设置里选了才用，有 API key 也不会自己换过去
 pub fn backend_name() -> String {
-    let mut b = config::get("computer.backend").as_str().unwrap_or("auto").to_string();
-    if b == "auto" && std::env::var("OSA_DESKTOP").is_ok_and(|v| !v.is_empty()) {
-        b = "host".into();
+    let b = config::get("computer.backend").as_str().unwrap_or("auto").to_string();
+    if usable(&b) {
+        return b;
     }
-    if !BACKENDS.contains(&b.as_str()) || (b == "host" && !host_allowed()) {
-        return if key_source().is_empty() { "local".into() } else { "instabox".into() };
-    }
-    b
+    if std::env::var("OSA_DESKTOP").is_ok_and(|v| !v.is_empty()) && host_allowed() { "host".into() } else { "local".into() }
 }
 
 pub fn choices() -> Vec<&'static str> {
     let want: Vec<String> =
         config::get("computer.choices").as_array().map(|a| a.iter().map(crate::py::str_of).collect()).unwrap_or_default();
-    BACKENDS.iter().copied().filter(|b| (want.is_empty() || want.iter().any(|w| w == b)) && (*b != "host" || host_allowed())).collect()
+    BACKENDS.iter().copied().filter(|b| (want.is_empty() || want.iter().any(|w| w == b)) && usable(b)).collect()
 }
 
 fn exists(p: &str) -> bool {
@@ -88,7 +96,12 @@ pub fn available() -> Vec<Value> {
     };
     let key = key_source();
     let why = docker_problem();
-    vec![host, json!({"id": "local", "ok": why.is_empty(), "why": why}), json!({"id": "instabox", "ok": !key.is_empty(), "key": key})]
+    let app = super::instabox::app_on();
+    vec![
+        host,
+        json!({"id": "local", "ok": why.is_empty(), "why": why}),
+        json!({"id": "instabox", "ok": app && !key.is_empty(), "key": key, "app": app}),
+    ]
 }
 
 pub fn docker_ok() -> bool {

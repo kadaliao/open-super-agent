@@ -4,6 +4,12 @@
 
 ## [未发布]
 
+### 改动
+- 云电脑（Instabox）改成应用市场里的应用「云电脑（Instabox）」：加上并启用了，设置 → 电脑 里才有“云电脑”可选，API Key 在应用里填。
+  默认的电脑不变：桌面 App 是本机，服务器是 Docker 沙盒；`computer.backend: auto` 不再因为有 `INSTABOX_API_KEY` 就用云电脑。
+  **以前在用云电脑的，升级后会换回默认的电脑**（服务器上是 Docker 沙盒，用 Docker Compose 部署、平时没起电脑容器的要先 `docker compose up -d computer`）；
+  想接着用就在应用市场里加上它（服务器设了 `INSTABOX_API_KEY` 的不用再填 Key），再到 设置 → 电脑 里选“云电脑”。删掉这个应用会换回默认的电脑，云端的机器不删
+
 ## [0.30.0] - 2026-12-04
 
 ### 新增

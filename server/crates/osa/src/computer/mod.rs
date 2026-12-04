@@ -1,7 +1,7 @@
 //! 所有 Bot 共用一台电脑，几个任务可以同时用，各自一个浏览器窗口（见 base.rs）。
 //!
 //! 后端由 config.yaml 的 computer.backend 决定（设置里也能换）：host（这台 Mac 的 Chrome，第 2 步 B）/ local（Docker 沙盒）/
-//! instabox（云电脑）；auto 是桌面 App 里用 host，否则有 Instabox 的 API key 用 Instabox、没有用 Docker。
+//! instabox（云电脑，要先在应用市场里加上）；auto 是桌面 App 里用 host，否则用 Docker 沙盒。
 //! 服务器上的 Bot 还可以把某个任务派到你的 Mac 上做（mac / link，第 2 步 B）：current() 给出“这个任务用的电脑”。
 
 pub mod agent;

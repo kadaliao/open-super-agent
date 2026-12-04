@@ -979,7 +979,9 @@ impl Router {
                 lines.push(format!("- 应用 {}：{}", label(srv), ts.join(", ")));
             }
         }
-        let off: Vec<String> = mcp_hub::all_apps().into_iter().filter(|n| !groups.iter().any(|(g, _)| g == n)).collect();
+        // 连上了但没有工具的（比如云电脑，它只是换了电脑）不算未连接
+        let off: Vec<String> =
+            mcp_hub::all_apps().into_iter().filter(|n| !groups.iter().any(|(g, _)| g == n) && !mcp_hub::is_connected(n)).collect();
         if !off.is_empty() {
             lines.push(format!(
                 "- 未连接的应用（现在用不了，请用户到「应用」页面重新连接）：{}",

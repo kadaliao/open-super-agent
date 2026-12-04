@@ -110,7 +110,7 @@ fn spawn(l: &Launch) -> std::io::Result<Child> {
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
-    // 开发时从终端启动会带上 shell 里的 INSTABOX_API_KEY，电脑就会用线上的 Instabox；本机开发一律用本地电脑
+    // 开发时从终端启动会带上 shell 里的 INSTABOX_API_KEY：测试数据里加着云电脑应用时就会用线上的那台 Instabox。本机开发一律不带它
     if cfg!(debug_assertions) {
         cmd.env_remove("INSTABOX_API_KEY");
     }

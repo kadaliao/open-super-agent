@@ -1165,12 +1165,11 @@
   "✓ 已允许，这个任务里不再问": "✓ Allowed for this task",
   "总是允许 {prefix} 开头的": "Always allow {prefix} …",
   "还没填 Instabox 的 API Key": "No Instabox API key yet",
-  "Instabox 不认这个 API Key（{code}），检查一下有没有复制完整、权限里有没有 machines:write": "Instabox rejected this API key ({code}). Check that you copied all of it and that it has the machines:write scope",
+  "Instabox 不认这个 API Key（{code}），权限里要有 machines:write": "Instabox rejected this API key ({code}). It needs the machines:write scope",
   "连不上 Instabox：{error}": "Can't reach Instabox: {error}",
   "Docker 没在运行：先打开 Docker Desktop（或 OrbStack），再点启动": "Docker isn't running. Open Docker Desktop (or OrbStack), then click Start",
   "这台电脑没装 Docker": "Docker isn't installed on this computer",
   "第一次用要先准备电脑（下载、安装浏览器和桌面），要几分钟": "First run: setting up the computer (downloading and installing the browser and desktop). This takes a few minutes",
-  "演示服务器上不能换电脑": "You can't change the computer on the demo server",
   "这台服务器上不能选这种电脑（config.yaml 的 computer.choices）": "This server doesn't offer that computer (computer.choices in config.yaml)",
   "事件来源 {source} 现在没有了": "Event source {source} is no longer available",
   "「{name}」上的 App 太旧，不能执行终端命令，更新到新版再试": "The app on “{name}” is too old to run terminal commands. Update it and try again",
@@ -1357,5 +1356,8 @@
   "起不来 {bin}：{error}": "Couldn't start {bin}: {error}",
   "这台服务设了 OSA_DOCS=off，不开文档": "This server has OSA_DOCS=off set, so Docs stays off",
   "没找到 open-agent-docs 程序（见 docs/plans/oad.md）": "Couldn't find the open-agent-docs program (see docs/plans/oad.md)",
-  "文档服务在 {n} 秒内没有连上": "Docs didn't connect within {n} seconds"
+  "文档服务在 {n} 秒内没有连上": "Docs didn't connect within {n} seconds",
+  "云电脑正在被用着（{who}），等用完再停用或删掉": "The cloud computer is in use ({who}). Disable or remove it once that's done",
+  "已连接，在 设置 → 电脑 里选“云电脑”就换过去": "Connected. Pick \"Cloud computer\" in Settings → Computer to switch to it",
+  "先在应用市场里添加「云电脑（Instabox）」": "Add \"Cloud computer (Instabox)\" from the app market first"
 }
