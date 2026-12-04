@@ -242,7 +242,7 @@ pub fn save(name: &str, data: &Value) -> Result<Value, String> {
             return Err(t!("headers 要是对象"));
         }
     } else if kind == "builtin" {
-        // OSA 自己接的（Open Artifact）：没有连接参数
+        // OSA 自己接的（Open Artifact、文档）：没有连接参数
         for k in ["command", "args", "env", "url", "headers", "oauth"] {
             cfg.remove(k);
         }
@@ -565,7 +565,7 @@ async fn serve(
     changed();
 }
 
-/// OSA 自己接的应用（type: builtin，现在只有 Open Artifact，见 artifacts.rs）：连上、登记工具、等停用信号
+/// OSA 自己接的应用（type: builtin）：Open Artifact（artifacts.rs）和文档（docs.rs）。连上、登记工具、等停用信号
 async fn serve_builtin(
     name: &str,
     a: &Value,
@@ -578,8 +578,9 @@ async fn serve_builtin(
     drop_tools(name);
     let ctx = Arc::new(Context::new(&format!("mcp:{name}")));
     ST.lock().ctx.insert(name.to_string(), ctx.clone());
-    let n = crate::artifacts::start(name, &ctx, Duration::from_secs_f64(wait_s.max(1.0)))
-        .await
+    let docs = a["catalog"].as_str() == Some(crate::docs::APP);
+    let wait = Duration::from_secs_f64(wait_s.max(1.0));
+    let n = if docs { crate::docs::start(wait).await } else { crate::artifacts::start(name, &ctx, wait).await }
         .map_err(|e| (Later::new("连接失败：{error}", &[("error", json!(py::head(&e, 300)))]), false))?;
     let l = Later::new("已连接，{n} 个工具", &[("n", json!(n))]);
     {
@@ -593,7 +594,11 @@ async fn serve_builtin(
     }
     changed();
     let _ = stop.wait_for(|v| *v).await;
-    crate::artifacts::stop().await;
+    if docs {
+        crate::docs::stop().await;
+    } else {
+        crate::artifacts::stop().await;
+    }
     Ok(())
 }
 

@@ -1,0 +1,28 @@
+title: Open Agent Docs
+category: notes
+order: 5
+by: 开源
+icon: {glyph: notebook, color: '#4F46E5'}
+desc: 资料库里多出“文档”：你和 Bot 一起写的在线文档和数据库，评论里叫 Bot 它就来改
+about: 开源的 Open Agent Docs（github.com/kadaliao/open-agent-docs），跟着 OSA 一起跑，不用另外部署。添加以后资料库里多出“文档”：块编辑器、子页面、数据库（表格和看板）、版本历史、分享链接。每个 Bot 在里面都有自己的身份，在评论里 @ 它，它被叫醒以后改文档、在评论里回你。
+can:
+- 写文档、建子页面，存周报、日报、研究结果
+- 建数据库：任务卡、选题库，按看板或表格看
+- 评论里 @ 一个 Bot，它接着改，回复发回评论
+- 打开分享链接给别人看
+note: 文档存在这台服务的数据目录里（docs 文件夹）；删掉这个应用不会删文档，再加回来还在。
+example: '@docs 把这周的进展写成一篇周报，放到「周报」下面'
+recommended: true
+en:
+  by: Open source
+  desc: Adds Docs to the library — online docs and databases you write with your bots; mention a bot in a comment and it makes the change
+  about: The open-source Open Agent Docs (github.com/kadaliao/open-agent-docs), running alongside OSA with nothing else to deploy. Adding it puts Docs in the library — a block editor, subpages, databases (tables and boards), version history and share links. Each bot has its own identity there; @-mention it in a comment and it wakes up, edits the doc and replies in the thread.
+  can:
+  - Write docs and subpages — weekly reports, daily digests, research
+  - Build databases — task cards, idea lists — viewed as a board or table
+  - Mention a bot in a comment and it keeps editing, replying in the thread
+  - Share a page with a link
+  note: Docs live in this server's data folder (docs). Removing the app doesn't delete them; add it back and they're still there.
+  example: '@docs write this week''s progress up as a weekly report under "Weekly reports"'
+connect:
+  type: builtin

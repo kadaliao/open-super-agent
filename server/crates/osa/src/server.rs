@@ -577,8 +577,8 @@ pub async fn startup() {
     if let Some(p) = bots::primary() {
         routines::import_legacy(p["id"].as_i64().unwrap_or(0));
     }
+    crate::docs::adopt(); // 以前用过内置文档的，先把 docs 应用加上，下面跟着别的应用一起起
     mcp_hub::start().await;
-    crate::docs::start().await;
     crate::channels::start().await;
     tokio::spawn(crate::watchdog::watchdog());
     tokio::spawn(routines::scheduler());

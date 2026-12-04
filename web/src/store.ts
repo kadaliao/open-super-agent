@@ -586,6 +586,9 @@ function handle(d: any) {
     case 'apps_changed':
       refreshApps()
       break
+    case 'settings_changed':   // 服务端的设置变了（比如文档应用加上、停了）：重新取一遍
+      api<Settings>('/api/settings').then(setSettings).catch(() => {})
+      break
     case 'bots_changed':
       refreshLists()
       break

@@ -3,6 +3,11 @@
 2026-11-23 定的：OSA 的文档交给 [Open Agent Docs](https://github.com/kadaliao/open-agent-docs)（OAD，0.3.1 起；0.3.2 修了撤销、正文里的链接能点开；0.4.0 起编辑器的类名都带 oad- 前缀，不再改到 OSA 的样式）。
 旧资料库里的 Markdown 页面和 Notion 都不再用；资料库里的网页（HTML 报告）、小应用、电脑里的文件照旧。
 
+**2026-12-04 改成可选应用**：和 Open Artifact 一样是应用市场里的推荐应用（`osa/catalog/apps/docs.yaml`，`type: builtin`，桌面和服务器都有）。
+加上了 mcp_hub 调 `docs::start`（起子进程、连上、登记 `docs__*` 工具），停用、删掉调 `docs::stop`；没加就没有文档功能，资料库里也没有“文档”页签。
+删掉应用不删数据。以前用过内置文档的（数据目录里有 `docs/oad.db`），升级后启动时自动加上（`docs::adopt`，只做一次：
+起过一次或自动加过就在 `docs/.osa-app` 记一笔，用户删掉以后不再加）。下面“装 OSA 时一并装好文档”说的是改之前。
+
 ## 要得到什么
 
 - 装 OSA 时一并装好文档：服务器上一个 `docker compose up -d`，桌面 App 打开就有，不用另外部署、另外登录。

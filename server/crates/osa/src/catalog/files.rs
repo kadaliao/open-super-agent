@@ -13,6 +13,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("dingtalk-doc", include_str!("../../../../../osa/catalog/apps/dingtalk-doc.yaml")),
     ("dingtalk-report", include_str!("../../../../../osa/catalog/apps/dingtalk-report.yaml")),
     ("dingtalk-todo", include_str!("../../../../../osa/catalog/apps/dingtalk-todo.yaml")),
+    ("docs", include_str!("../../../../../osa/catalog/apps/docs.yaml")),
     ("dropbox", include_str!("../../../../../osa/catalog/apps/dropbox.yaml")),
     ("evernote", include_str!("../../../../../osa/catalog/apps/evernote.yaml")),
     ("exa", include_str!("../../../../../osa/catalog/apps/exa.yaml")),

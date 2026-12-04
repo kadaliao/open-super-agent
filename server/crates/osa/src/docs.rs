@@ -1,7 +1,9 @@
 //! 文档：交给 Open Agent Docs（OAD）。设计见 docs/plans/oad.md。
 //!
-//! - OAD 是单独的进程（服务器上是 compose 里的 oad 服务，桌面 App 自己带一个），只听内网；地址和 header 登录的密钥从
-//!   OSA_DOCS_URL、OSA_DOCS_SECRET 来，没设就没有文档功能。
+//! - 它是应用市场里的一个应用（docs，type: builtin）：加上了 mcp_hub 调 start，停用、删掉调 stop，没加就没有文档功能。
+//!   以前文档是内置的，用过的升级上来自动加上（adopt）。删掉应用不删数据，数据在 <数据目录>/docs。
+//! - OAD 是单独的进程：osa-server 把自带的 open-agent-docs 当子进程起（只听 127.0.0.1），或者连 OSA_DOCS_URL、OSA_DOCS_SECRET
+//!   给的、别处已经在跑的。
 //! - 浏览器只连 osa-server：`/api/v1/*`（含协同编辑的 WebSocket）先过 OSA 的登录，再带上密钥和用户转给 OAD；`/s/*` 是分享页，不用登录。
 //! - 每个 Bot 在 OAD 里是一个 Agent（token 加密存在 docs_agents），用自己的 token 连 OAD 的 /mcp，工具注册成 docs__<工具>。
 //! - OSA 自己有一个 admin 的 Agent（bot_id=0），用它的通知流收整个工作区的评论通知，叫醒对应的 Bot。
@@ -27,6 +29,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+/// 应用市场里的名字；工具都叫 docs__<工具>
+pub const APP: &str = "docs";
 /// OSA 的用户在 OAD 里的编号（OSA 只有一个用户；第一个出现的用户自动是工作区所有者）
 pub const OWNER: &str = "owner";
 /// OSA 自己那个 admin 的 Agent 在 docs_agents 里的 bot_id
@@ -41,15 +45,15 @@ pub struct Conf {
     pub secret: String,
 }
 
-/// 文档服务在哪：OSA_DOCS_URL + OSA_DOCS_SECRET 是连别处已经在跑的；没设时找到 open-agent-docs 程序就自己起一个（见 spawn）
-static CONF: std::sync::OnceLock<Conf> = std::sync::OnceLock::new();
+/// 文档服务在哪：OSA_DOCS_URL + OSA_DOCS_SECRET 是连别处已经在跑的；没设时自己起一个（见 spawn）。应用没加、停了是 None
+static CONF: LazyLock<Mutex<Option<Arc<Conf>>>> = LazyLock::new(Default::default);
 
-fn conf() -> Option<&'static Conf> {
-    CONF.get()
+fn conf() -> Option<Arc<Conf>> {
+    CONF.lock().clone()
 }
 
 pub fn configured() -> bool {
-    CONF.get().is_some()
+    CONF.lock().is_some()
 }
 
 /// 连上了、工具也注册好了
@@ -75,15 +79,19 @@ static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("reqwest")
 });
 
-fn builder() -> oad::ClientBuilder {
-    let c = conf().expect("docs 没配置");
-    oad::Client::builder().base_url(&c.url).http_client(HTTP.clone()).locale(if crate::i18n::lang() == "en" { "en" } else { "zh" })
+fn off() -> oad::Error {
+    oad::Error::Config("文档服务没有启动".into())
+}
+
+fn builder() -> oad::Result<oad::ClientBuilder> {
+    let c = conf().ok_or_else(off)?;
+    Ok(oad::Client::builder().base_url(&c.url).http_client(HTTP.clone()).locale(if crate::i18n::lang() == "en" { "en" } else { "zh" }))
 }
 
 /// 以 OSA 的用户（工作区所有者）的身份
 fn owner() -> oad::Result<oad::Client> {
-    let c = conf().expect("docs 没配置");
-    builder().header_secret(&c.secret).build()?.with_user(oad::User::new(OWNER).name(user_name()))
+    let c = conf().ok_or_else(off)?;
+    builder()?.header_secret(&c.secret).build()?.with_user(oad::User::new(OWNER).name(user_name()))
 }
 
 fn user_name() -> String {
@@ -91,7 +99,7 @@ fn user_name() -> String {
 }
 
 fn as_agent(token: &str) -> oad::Result<oad::Client> {
-    builder().token(token).build()
+    builder()?.token(token).build()
 }
 
 // ---------- Bot 的 Agent ----------
@@ -356,6 +364,7 @@ async fn register_tools(admin_token: &str) -> Result<usize, String> {
             run_of(name.clone()),
         );
         t.where_ = if ROUTER_TOOLS.contains(&name.as_str()) { vec![ROUTER, WORKER] } else { vec![WORKER] };
+        t.group = APP.into();
         t.describe = desc;
         let shown = name.clone();
         t.progress = Some(Arc::new(move |a: &Value| progress(&shown, a)));
@@ -366,8 +375,11 @@ async fn register_tools(admin_token: &str) -> Result<usize, String> {
     if let Some(old) = CTX.lock().replace(ctx) {
         old.dispose();
     }
+    *TOOL_COUNT.lock() = n;
     Ok(n)
 }
+
+static TOOL_COUNT: LazyLock<Mutex<usize>> = LazyLock::new(Default::default);
 
 fn progress(tool: &str, a: &Value) -> String {
     let s = |k: &str| py::head(&py::str_of(&a[k]), 40);
@@ -552,7 +564,11 @@ fn local_secret(dir: &std::path::Path) -> String {
 }
 
 static CHILD: LazyLock<tokio::sync::Mutex<Option<tokio::process::Child>>> = LazyLock::new(Default::default);
-static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 第几次起的：停了、重新起过以后，旧的看护循环看到对不上就退出，免得两个循环一起重起
+static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// 连 OAD、收通知的循环
+static LOOP: LazyLock<Mutex<Option<tokio::task::JoinHandle<()>>>> = LazyLock::new(Default::default);
+static EVENTS: LazyLock<Mutex<Option<Context>>> = LazyLock::new(Default::default);
 
 fn command(bin: &std::path::Path, dir: &std::path::Path, port: u16, secret: &str, public: &str) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(bin);
@@ -576,23 +592,16 @@ fn command(bin: &std::path::Path, dir: &std::path::Path, port: u16, secret: &str
 }
 
 /// 起自带的文档服务（只听 127.0.0.1，数据在 <数据目录>/docs），退出了就重起
-async fn spawn(bin: std::path::PathBuf) -> Option<Conf> {
+async fn spawn(bin: std::path::PathBuf) -> Result<Conf, String> {
+    use std::sync::atomic::Ordering::SeqCst;
     let dir = crate::config::DATA.join("docs");
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        tracing::warn!("文档：建不了数据目录 {}：{e}", dir.display());
-        return None;
-    }
+    std::fs::create_dir_all(&dir).map_err(|e| t!("建不了数据目录 {dir}：{error}", dir = dir.display().to_string(), error = e.to_string()))?;
     let secret = local_secret(&dir);
-    let port = std::net::TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?.port();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
     let public = crate::channels::public_url();
     let cmd = || command(&bin, &dir, port, &secret, &public);
-    let child = match cmd().spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!("文档：起不来 {}：{e}", bin.display());
-            return None;
-        }
-    };
+    let child = cmd().spawn().map_err(|e| t!("起不来 {bin}：{error}", bin = bin.display().to_string(), error = e.to_string()))?;
+    let generation = GEN.fetch_add(1, SeqCst) + 1;
     *CHILD.lock().await = Some(child);
     let (bin2, dir2, secret2, public2) = (bin.clone(), dir.clone(), secret.clone(), public.clone());
     tokio::spawn(async move {
@@ -600,6 +609,9 @@ async fn spawn(bin: std::path::PathBuf) -> Option<Conf> {
         loop {
             let status = {
                 let mut g = CHILD.lock().await;
+                if GEN.load(SeqCst) != generation {
+                    return;
+                }
                 match g.as_mut() {
                     Some(c) => match c.try_wait() {
                         Ok(Some(s)) => Some(s),
@@ -609,13 +621,14 @@ async fn spawn(bin: std::path::PathBuf) -> Option<Conf> {
                 }
             };
             if let Some(s) = status {
-                if STOPPING.load(std::sync::atomic::Ordering::Relaxed) {
-                    return;
-                }
                 tracing::warn!("文档：文档服务退出了（{s}），3 秒后重起");
                 tokio::time::sleep(Duration::from_secs(3)).await;
+                let mut g = CHILD.lock().await;
+                if GEN.load(SeqCst) != generation {
+                    return;
+                }
                 match cmd().spawn() {
-                    Ok(c) => *CHILD.lock().await = Some(c),
+                    Ok(c) => *g = Some(c),
                     Err(e) => {
                         tracing::warn!("文档：重起失败：{e}");
                         return;
@@ -625,43 +638,61 @@ async fn spawn(bin: std::path::PathBuf) -> Option<Conf> {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
-    Some(Conf { url: format!("http://127.0.0.1:{port}"), secret })
+    Ok(Conf { url: format!("http://127.0.0.1:{port}"), secret })
 }
 
-/// 退出时停掉自己起的文档服务（等它把页面存好）
+/// 停掉：应用停用、删掉，或者服务退出时。自己起的文档服务等它把页面存好再走；数据留着
 pub async fn stop() {
-    STOPPING.store(true, std::sync::atomic::Ordering::Relaxed);
+    if let Some(h) = LOOP.lock().take() {
+        h.abort();
+    }
+    if let Some(e) = EVENTS.lock().take() {
+        e.dispose();
+    }
+    if let Some(c) = CTX.lock().take() {
+        c.dispose();
+    }
+    *READY.lock() = false;
+    *TOOL_COUNT.lock() = 0;
+    SESSIONS.lock().clear();
+    QUEUES.lock().clear();
+    let was = CONF.lock().take().is_some();
+    GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if let Some(mut c) = CHILD.lock().await.take() {
         #[cfg(unix)]
         if let Some(pid) = c.id() {
             unsafe { libc::kill(pid as i32, libc::SIGTERM) };
-            if tokio::time::timeout(Duration::from_secs(10), c.wait()).await.is_ok() {
-                return;
+            if tokio::time::timeout(Duration::from_secs(10), c.wait()).await.is_err() {
+                let _ = c.kill().await;
             }
         }
+        #[cfg(not(unix))]
         let _ = c.kill().await;
+    }
+    if was {
+        server::broadcast(json!({"type": "settings_changed"}));
     }
 }
 
-pub async fn start() {
+/// 起文档服务、连上、登记工具（mcp_hub 起 docs 这个应用时调）。等到连上或者 wait 用完；返回登记了几个工具
+pub async fn start(wait: Duration) -> Result<usize, String> {
+    stop().await;
     let env = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let c = match (env("OSA_DOCS_URL"), env("OSA_DOCS_SECRET")) {
-        (Some(url), Some(secret)) => Some(Conf { url: url.trim_end_matches('/').to_string(), secret }),
-        _ if env("OSA_DOCS") == Some("off".into()) => None,
+        (Some(url), Some(secret)) => Conf { url: url.trim_end_matches('/').to_string(), secret },
+        _ if env("OSA_DOCS") == Some("off".into()) => return Err(t!("这台服务设了 OSA_DOCS=off，不开文档")),
         _ => match find_bin() {
-            Some(bin) => spawn(bin).await,
-            None => {
-                tracing::info!("文档：没找到 open-agent-docs 程序，资料库里没有文档（见 docs/plans/oad.md）");
-                None
-            }
+            Some(bin) => spawn(bin).await?,
+            None => return Err(t!("没找到 open-agent-docs 程序（见 docs/plans/oad.md）")),
         },
     };
-    let Some(c) = c else { return };
-    let _ = CONF.set(c);
-    let ctx = Context::new("docs-events");
-    ctx.on("task_done", Arc::new(|kw| Box::pin(on_task_done(kw))));
-    std::mem::forget(ctx);
-    tokio::spawn(async {
+    *CONF.lock() = Some(Arc::new(c));
+    mark_app();
+    server::broadcast(json!({"type": "settings_changed"}));
+    let ev = Context::new("docs-events");
+    ev.on("task_done", Arc::new(|kw| Box::pin(on_task_done(kw))));
+    *EVENTS.lock() = Some(ev);
+    let h = tokio::spawn(async {
         let mut wait = 1u64;
         loop {
             match connect_once().await {
@@ -678,6 +709,43 @@ pub async fn start() {
             wait = (wait * 2).min(30);
         }
     });
+    *LOOP.lock() = Some(h);
+    let t0 = std::time::Instant::now();
+    while !ready() {
+        if t0.elapsed() >= wait {
+            stop().await;
+            return Err(t!("文档服务在 {n} 秒内没有连上", n = wait.as_secs()));
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Ok(*TOOL_COUNT.lock())
+}
+
+/// 记一笔“这里的文档已经归 docs 应用管了”：起过一次应用、或者自动加过，以后用户删掉应用就不再自动加
+fn mark_app() {
+    let dir = crate::config::DATA.join("docs");
+    let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(".osa-app"), ""));
+}
+
+/// 以前文档是内置的：升级上来、数据目录里有文档的，自动加上 docs 这个应用（只做一次，用户删掉以后不再加）
+pub fn adopt() {
+    if crate::config::DATA.join("docs/.osa-app").exists() || local_dir().is_none() {
+        return;
+    }
+    mark_app();
+    if crate::mcp_hub::get(APP).is_some() || crate::security::check_market(APP).is_err() {
+        return;
+    }
+    match crate::catalog::build(APP, &json!({})) {
+        Ok(mut cfg) => {
+            cfg["enabled"] = json!(true);
+            match crate::mcp_hub::save(APP, &cfg) {
+                Ok(_) => tracing::info!("文档：以前用过文档，自动加上了应用 {APP}"),
+                Err(e) => tracing::warn!("文档：加不上应用 {APP}：{e}"),
+            }
+        }
+        Err(e) => tracing::warn!("文档：加不上应用 {APP}：{e}"),
+    }
 }
 
 /// 旧资料库里的 Markdown 页面搬进文档（一次性）：用原来那个 Bot 的身份建，Bot 删了的用用户的身份；搬好一篇删一篇

@@ -1352,5 +1352,10 @@
   "一共只有 {n} 段": ["There's only {n} part", "There are only {n} parts"],
   "[作品消息]《{title}》{what}": "[Artifact message] \"{title}\" {what}",
   "已连接，{n} 个工具": ["Connected, {n} tool", "Connected, {n} tools"],
-  "这个应用只能在桌面 App 里用；服务器上请在应用市场里添加「Open Artifact（站点）」": "This app only works in the desktop app. On a server, add “Open Artifact (site)” from the app market instead."
+  "这个应用只能在桌面 App 里用；服务器上请在应用市场里添加「Open Artifact（站点）」": "This app only works in the desktop app. On a server, add “Open Artifact (site)” from the app market instead.",
+  "建不了数据目录 {dir}：{error}": "Can't create the data folder {dir}: {error}",
+  "起不来 {bin}：{error}": "Couldn't start {bin}: {error}",
+  "这台服务设了 OSA_DOCS=off，不开文档": "This server has OSA_DOCS=off set, so Docs stays off",
+  "没找到 open-agent-docs 程序（见 docs/plans/oad.md）": "Couldn't find the open-agent-docs program (see docs/plans/oad.md)",
+  "文档服务在 {n} 秒内没有连上": "Docs didn't connect within {n} seconds"
 }

@@ -119,7 +119,7 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 ## Apps, skills and templates
 
-- **App market**: pick apps from the sidebar's Apps page; 41 are listed today.
+- **App market**: pick apps from the sidebar's Apps page; 42 are listed today.
   - The recommended [Open Artifact](https://github.com/JimLiu/open-artifact) (open source): the bot makes slide decks, designs, whiteboards, spreadsheets, dashboards and docs that you edit, comment on and export to PPTX, PDF, Word or Excel right in the page. In the desktop app you just add it: artifacts open in this computer's browser, and a comment wakes the bot that made it to keep going. On a server, add "Open Artifact (site)", enter the address of an Open Artifact site you have deployed and sign in (like Notion); comments there don't wake the bot by themselves.
   - Notion, flomo, Tencent Docs, DingTalk, TickTick, Todoist and others: one click and an account login.
   - Gmail, QQ Mail, Feishu, WeCom and GitHub: a single password, token or link.
@@ -139,7 +139,7 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 ## Library, images and links
 
-- **Library**: documents are written by you and your Bots together ([Open Agent Docs](https://github.com/kadaliao/open-agent-docs)): edit them directly, select a passage to comment and @ a Bot, and it comes to make the change and replies in the thread; undo, browse version history and restore; share a document by link for anyone to read without logging in.
+- **Library**: add the recommended [Open Agent Docs](https://github.com/kadaliao/open-agent-docs) app and the library gains documents you and your Bots write together (it runs alongside OSA; remove the app and your documents stay, add it back and they're there): edit them directly, select a passage to comment and @ a Bot, and it comes to make the change and replies in the thread; undo, browse version history and restore; share a document by link for anyone to read without logging in.
   Web pages and applets the Bots make live under Web pages; browse, upload and download files on the shared computer. See [Configuration → Docs](configuration.md#文档) (Chinese).
 - **Each Bot's library**: the Library tab in the side panel lists everything that Bot has handed you, newest first: pages, files it sent, images it drew and links in its replies. Filter by kind, search, open the original, and jump to the task that made it.
 - **Applets**: when you need something to click (a sign-up form, a board, a calculator, a panel that looks something up, a dashboard updated daily), the Bot builds it and it shows up right in the chat.

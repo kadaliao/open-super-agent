@@ -63,6 +63,8 @@ def test_catalog_shape(srv):
     assert [f["key"] for f in site["fields"]] == ["site"]
     assert "open-artifact" not in by
     assert srv.http.post("/api/market/open-artifact", json={}).status_code >= 400
+    # 文档（Open Agent Docs）也是一个推荐应用，跟着 OSA 一起跑，桌面和服务器都有
+    assert by["docs"]["recommended"] is True and by["docs"]["remote"] is False and by["docs"]["kind"] == "none"
     for it in a["catalog"]:
         assert not {"connect", "check", "order", "en"} & set(it)
         assert {"id", "title", "category", "desc", "fields", "example", "about", "remote", "kind", "can", "steps"} <= set(it)

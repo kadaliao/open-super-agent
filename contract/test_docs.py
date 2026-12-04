@@ -1,5 +1,6 @@
-"""文档（Open Agent Docs，见 docs/plans/oad.md）：服务自己把 open-agent-docs 当子进程起，
+"""文档（Open Agent Docs，见 docs/plans/oad.md）：应用市场里的 docs 应用。加上以后服务把 open-agent-docs 当子进程起，
 浏览器经 /api/v1、/s/ 转过去；Bot 是 OAD 里的 Agent，save_page 的 Markdown 存成文档；评论 @ Bot 叫醒它，回答发回评论串。
+删掉应用就停，数据留着；以前用过内置文档的，升级后自动加上应用。
 
 要有 open-agent-docs 程序：OSA_DOCS_BIN，或者 PATH 上的（brew install kadaliao/tap/open-agent-docs）。"""
 import os
@@ -17,10 +18,19 @@ pytestmark = [
 ]
 
 
+DOCS_ENV = {"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or ""}
+
+
+def add_docs(s):
+    """在应用市场里加上文档，等它连上"""
+    s.post("/api/market/docs")
+    until(lambda: s.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+
+
 @pytest.fixture(scope="module")
 def dsrv(llm):
-    s = Server(llm, env={"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or ""})
-    until(lambda: s.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+    s = Server(llm, env=DOCS_ENV)
+    add_docs(s)
     yield s
     s.stop()
 
@@ -38,6 +48,43 @@ def v1(srv, method, path, **kw):
 
 def ws_id(srv):
     return v1(srv, "GET", "/me").json()["workspaces"][0]["id"]
+
+
+def test_docs_is_an_app(dsrv):
+    app = next(a for a in dsrv.get("/api/apps")["apps"] if a["name"] == "docs")
+    assert app["type"] == "builtin" and app["connected"] and "docs__read_page" in [f"docs__{t}" for t in app["tools"]]
+    item = next(i for i in dsrv.get("/api/apps")["catalog"] if i["id"] == "docs")
+    assert item["recommended"] and not item["remote"] and item["kind"] == "none"
+
+
+def test_app_off_and_on_keeps_docs(llm):
+    # 没加应用就没有文档；删掉应用文档服务停下，重启也不会自己加回来；再加上，原来的文档还在
+    s = Server(llm, env=DOCS_ENV)
+    try:
+        assert not s.get("/api/settings")["docs"]["configured"]
+        assert v1(s, "GET", "/me").status_code == 503
+        add_docs(s)
+        page = v1(s, "POST", f"/workspaces/{ws_id(s)}/pages", json={"title": "留着的文档"}).json()
+        s.http.delete("/api/apps/docs")
+        until(lambda: not s.get("/api/settings")["docs"]["configured"], what="停下")
+        assert v1(s, "GET", "/me").status_code == 503
+    finally:
+        s.stop()
+    s2 = Server(llm, env={**DOCS_ENV, "OSA_DATA_DIR": str(s.data)})
+    try:
+        assert not any(a["name"] == "docs" for a in s2.get("/api/apps")["apps"])
+        add_docs(s2)
+        assert v1(s2, "GET", f"/pages/{page['id']}").json()["title"] == "留着的文档"
+    finally:
+        s2.stop()
+    # 以前的版本（文档是内置的）留下的数据：升级后自动加上应用
+    (s.data / "docs" / ".osa-app").unlink()
+    s3 = Server(llm, env={**DOCS_ENV, "OSA_DATA_DIR": str(s.data)})
+    try:
+        until(lambda: s3.get("/api/settings")["docs"]["ready"], timeout=30, what="自动加上并连上")
+        assert v1(s3, "GET", f"/pages/{page['id']}").json()["title"] == "留着的文档"
+    finally:
+        s3.stop()
 
 
 def test_proxy_identity_and_origin(dsrv):
@@ -126,9 +173,9 @@ def test_legacy_markdown_pages_move_to_docs(llm):
         h = s.post("/api/pages", {"title": "网页", "content": "<p>x</p>", "format": "html"})
     finally:
         s.stop()
-    s2 = Server(llm, env={"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or "", "OSA_DATA_DIR": str(s.data)})   # 同一个数据目录
+    s2 = Server(llm, env={**DOCS_ENV, "OSA_DATA_DIR": str(s.data)})   # 同一个数据目录
     try:
-        until(lambda: s2.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+        add_docs(s2)
         moved = until(lambda: s2.http.get(f"/api/pages/{p['id']}").json().get("moved"), what="搬过去")
         assert v1(s2, "GET", f"/pages/{moved}").json()["title"] == "旧周报"
         assert s2.http.get(f"/api/pages/{h['id']}").json()["format"] == "html"
@@ -140,9 +187,9 @@ def test_backup_carries_docs(llm, fake):
     # 备份带上文档（数据库 + 上传的文件）；在另一台（另一个保险库主密钥）恢复后，文档还在，Bot 的 Agent 照样能用
     import base64
     b64 = lambda s: base64.b64encode(s.encode()).decode()
-    s1 = Server(llm, env={"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or ""})
+    s1 = Server(llm, env=DOCS_ENV)
     try:
-        until(lambda: s1.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+        add_docs(s1)
         b = s1.make_bot("Keeper")
         w = ws_id(s1)
         page = v1(s1, "POST", f"/workspaces/{w}/pages", json={"title": "带走的文档"}).json()
@@ -164,9 +211,9 @@ def test_backup_carries_docs(llm, fake):
         assert '"docs"' in out.stdout and list(s1.tmp.glob("osa-backup-*.osabak"))
     finally:
         s1.stop()
-    s2 = Server(llm, env={"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or ""})   # 新的一台：数据目录、主密钥都不一样
+    s2 = Server(llm, env=DOCS_ENV)   # 新的一台：数据目录、主密钥都不一样
     try:
-        until(lambda: s2.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+        add_docs(s2)
         r = s2.http.put("/api/backup/restore", content=data, headers={"x-passphrase": b64("correct horse battery")})
         assert r.status_code == 200, r.text
         assert r.json()["counts"]["docs"] >= 1
@@ -203,16 +250,17 @@ def test_backup_carries_docs(llm, fake):
 
 
 def test_restore_backup_without_docs(llm):
-    # 以前的版本（或者没开文档）做的备份里没有文档：上传后的摘要里没有 docs，网页据此提醒；恢复后文档从空的开始，原来的挪到一边
+    # 以前的版本（或者没开文档）做的备份里没有文档：上传后的摘要里没有 docs，网页据此提醒；
+    # 恢复后跟着备份里的应用走（那边没加文档，这边也就没有），原来的文档挪到一边
     import base64
     s0 = Server(llm, env={"OSA_DOCS": "off"})
     try:
         data = s0.http.post("/api/backup/export", json={"passphrase": "correct horse battery"}).content
     finally:
         s0.stop()
-    s = Server(llm, env={"OSA_DOCS": "", "OSA_DOCS_BIN": BIN or ""})
+    s = Server(llm, env=DOCS_ENV)
     try:
-        until(lambda: s.get("/api/settings")["docs"]["ready"], timeout=30, what="文档服务连上")
+        add_docs(s)
         page = v1(s, "POST", f"/workspaces/{ws_id(s)}/pages", json={"title": "这台的文档"}).json()
         assert s.get("/api/backup")["counts"]["docs"] >= 1
         r = s.http.put("/api/backup/restore", content=data, headers={"x-passphrase": base64.b64encode(b"correct horse battery").decode()})
@@ -222,11 +270,12 @@ def test_restore_backup_without_docs(llm):
 
         def back():
             try:
-                return s.http.get("/api/backup").json()["started"] != started and s.get("/api/settings")["docs"]["ready"]
+                return s.http.get("/api/backup").json()["started"] != started
             except Exception:
                 return None
-        until(back, timeout=60, what="重启后连上文档服务")
-        assert v1(s, "GET", f"/pages/{page['id']}").status_code == 404
+        until(back, timeout=60, what="重启")
+        assert not s.get("/api/settings")["docs"]["configured"]
+        assert v1(s, "GET", f"/pages/{page['id']}").status_code == 503
         assert s.get("/api/backup")["counts"].get("docs", 0) == 0
         old = list(s.data.glob("docs.before-restore-*"))
         assert old and (old[0] / "oad.db").exists()
