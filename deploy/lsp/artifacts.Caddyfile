@@ -1,5 +1,6 @@
 # Open Artifact 站点（/opt/osa/docker 的 artifacts 服务）：应用 artifacts.cclsp.top，每个作品一个主机名 <作品>.oa.cclsp.top。
-# 作品的证书第一次访问时按需签发，签之前先问站点这个名字是不是活着的作品（4901/tls-ask 只开在 127.0.0.1）。
+# 作品页用一张通配证书 *.oa.cclsp.top（DNS-01）：按需给每个作品签一张会用完 cclsp.top 每周 50 张的额度。
+# 要带 Cloudflare DNS 插件的 Caddy 和令牌，见 README.md 的“Open Artifact 站点”。
 (oa_host) {
 	request_body {
 		max_size 101MiB
@@ -18,7 +19,7 @@ artifacts.cclsp.top {
 
 *.oa.cclsp.top {
 	tls {
-		on_demand
+		dns cloudflare {env.CF_API_TOKEN}
 	}
 	import oa_host
 }

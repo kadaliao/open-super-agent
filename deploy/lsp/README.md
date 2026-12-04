@@ -36,16 +36,22 @@ cd /opt/osa/docker && docker-compose -f compose.yaml -f compose.rust.yaml up -d
 ## Open Artifact 站点（artifacts.cclsp.top）
 
 `compose.yaml` 里的 `artifacts` 服务，设计和来由见 [docs/plans/open-artifact.md](../../docs/plans/open-artifact.md)。
-DNS 在 Cloudflare（仅 DNS）：`artifacts.cclsp.top`、`*.oa.cclsp.top` 指向服务器。Caddy 的写法在 `artifacts.Caddyfile`：
-追加到 `/etc/caddy/Caddyfile` 末尾，全局块里再加上
+DNS 在 Cloudflare（仅 DNS）：`artifacts.cclsp.top`、`*.oa.cclsp.top` 指向服务器。Caddy 的写法在 `artifacts.Caddyfile`，
+追加到 `/etc/caddy/Caddyfile` 末尾。
 
-```
-	on_demand_tls {
-		ask http://127.0.0.1:4901/tls-ask
-	}
-```
+作品页用一张通配证书 `*.oa.cclsp.top`（DNS-01，2026-12-04 起）。按需给每个作品签一张会用完 cclsp.top 每周 50 张的
+新证书额度（osa、push、demo 也算在里面）。要做的（rn 上都做过了）：
 
-先 `caddy validate` 再 `systemctl reload caddy`。
+- Caddy 带上 Cloudflare DNS 插件：`caddy add-package github.com/caddy-dns/cloudflare`（换掉 /usr/bin/caddy，版本不变），
+  `apt-mark hold caddy`，免得 apt 升级换回没插件的版本（之后升级 Caddy 用 `caddy upgrade`）。原来的程序备份在
+  `/usr/local/sbin/caddy-2.11.9-pkg.bak`。
+- Cloudflare 令牌：Zone · DNS · Edit 和 Zone · Zone · Read，只给 cclsp.top，只允许服务器的 IP（kadaliao@gmail.com 账号里叫
+  “rn caddy wildcard cert (cclsp.top DNS)”）。放在 `/etc/caddy/cloudflare.env`（`CF_API_TOKEN=…`，root 600）。
+- `/etc/systemd/system/caddy.service.d/cloudflare.conf`：`EnvironmentFile=/etc/caddy/cloudflare.env`，并且把 ExecStart 换成
+  不带 `--environ` 的（那个参数会把全部环境变量连令牌打进日志）。
+
+改完 `caddy validate`（要先载入令牌：`set -a; . /etc/caddy/cloudflare.env; set +a`）、`systemctl daemon-reload`、
+`systemctl restart caddy`（换了程序要 restart，只改配置 `reload` 就行）。全局块里的 `on_demand_tls` 现在用不上，留着无妨。
 
 上游没有发布镜像。第一阶段（npm ci + 打编辑器）要 2 GB 以上内存，服务器上会 OOM，在 Mac 上打（产物和 CPU 无关），第二阶段在服务器上：
 
