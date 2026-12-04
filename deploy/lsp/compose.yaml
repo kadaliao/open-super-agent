@@ -109,11 +109,41 @@ services:
     mem_limit: 128m
     networks: [relay]
 
+  # Open Artifact 站点（https://artifacts.cclsp.top，作品页 https://<作品>.oa.cclsp.top）：rn 上 Bot 做的幻灯片、文档、表格发布到这里，
+  # 人在任何设备上打开、编辑、评论，评论再回到 osa 里的 daemon 叫醒 Bot。只听 127.0.0.1，由系统的 Caddy 转发、按需签证书
+  # （ask → 4901/tls-ask）。上游没有发布镜像，打法见 README.md 的“Open Artifact 站点”。
+  # 密钥（OA_SIGNING_KEYS）在 /opt/osa/artifacts/env（600），数据在 /opt/osa/artifacts/data（uid 1000）。
+  artifacts:
+    image: open-artifact-host:0.21.0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: /opt/osa/artifacts/env
+    environment:
+      OA_APP_ORIGIN: https://artifacts.cclsp.top
+      OA_CONTENT_ORIGIN: https://{id}.oa.cclsp.top
+      OA_CONTENT_SAME_SITE: "true"     # 只有 cclsp.top 一个域名（用户 2026-12-04 定的）
+      OA_SIGNUP: invite
+      OA_TRUST_PROXY: "1"              # 端口只开在 127.0.0.1，进来的都是本机的 Caddy
+      OA_INTERNAL_PORT: "4901"
+      OA_INTERNAL_BIND: 0.0.0.0
+    volumes:
+      - /opt/osa/artifacts/data:/data
+    ports: ["127.0.0.1:4900:4900", "127.0.0.1:4901:4901"]
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    networks: [artifacts]
+
 networks:
   osa: {}
   computer: {}
   demo: {}
   relay: {}
+  artifacts: {}
 
 volumes:
   cache:

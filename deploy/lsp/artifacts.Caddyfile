@@ -1,0 +1,24 @@
+# Open Artifact 站点（/opt/osa/docker 的 artifacts 服务）：应用 artifacts.cclsp.top，每个作品一个主机名 <作品>.oa.cclsp.top。
+# 作品的证书第一次访问时按需签发，签之前先问站点这个名字是不是活着的作品（4901/tls-ask 只开在 127.0.0.1）。
+(oa_host) {
+	request_body {
+		max_size 101MiB
+	}
+	reverse_proxy 127.0.0.1:4900 {
+		flush_interval -1
+		transport http {
+			keepalive 90s
+		}
+	}
+}
+
+artifacts.cclsp.top {
+	import oa_host
+}
+
+*.oa.cclsp.top {
+	tls {
+		on_demand
+	}
+	import oa_host
+}

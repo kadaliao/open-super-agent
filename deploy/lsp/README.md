@@ -32,3 +32,38 @@ cd /opt/osa/docker && docker-compose -f compose.yaml -f compose.rust.yaml up -d
 ```
 
 回退：`docker tag open-super-agent:rust-prev open-super-agent:rust`，再 `up -d` 一次。
+
+## Open Artifact 站点（artifacts.cclsp.top）
+
+`compose.yaml` 里的 `artifacts` 服务，设计和来由见 [docs/plans/open-artifact.md](../../docs/plans/open-artifact.md)。
+DNS 在 Cloudflare（仅 DNS）：`artifacts.cclsp.top`、`*.oa.cclsp.top` 指向服务器。Caddy 的写法在 `artifacts.Caddyfile`：
+追加到 `/etc/caddy/Caddyfile` 末尾，全局块里再加上
+
+```
+	on_demand_tls {
+		ask http://127.0.0.1:4901/tls-ask
+	}
+```
+
+先 `caddy validate` 再 `systemctl reload caddy`。
+
+上游没有发布镜像。第一阶段（npm ci + 打编辑器）要 2 GB 以上内存，服务器上会 OOM，在 Mac 上打（产物和 CPU 无关），第二阶段在服务器上：
+
+```bash
+V=0.21.0
+git clone --depth 1 --branch v$V https://github.com/JimLiu/open-artifact.git oa && mkdir b && cd oa
+cp -r package.json package-lock.json tsconfig.json packages scripts artifact-types LICENSE NOTICE ../b/
+mkdir -p ../b/plugins/dsh ../b/deploy/docker && cp plugins/dsh/package.json ../b/plugins/dsh/ && cp deploy/docker/stage.sh ../b/deploy/docker/
+cd ../b && npm ci && node scripts/build.mjs --only support && node scripts/build.mjs --only editors && node scripts/build.mjs --only frame
+sh deploy/docker/stage.sh "$PWD/out" && (cd out && npm ci --omit=dev --omit=optional --workspace @open-artifact/host) && cp LICENSE NOTICE out/
+# 上游 Dockerfile 的最后一段（FROM ${NODE_IMAGE} 起），COPY --from=build /out/ 换成 COPY out/
+(echo 'ARG NODE_IMAGE=node:22.23.5-bookworm-slim'; sed -n '/^FROM \${NODE_IMAGE}$/,$p' ../oa/Dockerfile | sed 's#^COPY --from=build /out/ /app/#COPY out/ /app/#') > Dockerfile.final
+tar czf host.tgz out Dockerfile.final && scp host.tgz rn:/tmp/
+ssh rn 'rm -rf /tmp/oa-host && mkdir /tmp/oa-host && tar xzf /tmp/host.tgz -C /tmp/oa-host && cd /tmp/oa-host && docker build -f Dockerfile.final -t open-artifact-host:'$V' . && rm -rf /tmp/oa-host /tmp/host.tgz'
+```
+
+改 `compose.yaml` 里的镜像版本，`docker-compose -f compose.yaml -f compose.rust.yaml up -d artifacts`。
+数据在 `/opt/osa/artifacts/data`（备份它；签名密钥 `/opt/osa/artifacts/env` 也要留着，换了以后发出去的链接都失效）。
+
+owner 登录：`docker exec osa-artifacts-1 node packages/host/src/node/main.ts owner-key` 生成新的登录链接（旧的作废），
+存在 Mac 钥匙串 service `open-artifact (artifacts.cclsp.top)`、account `owner`。别把它打印到日志或聊天里。
