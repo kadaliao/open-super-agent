@@ -3,9 +3,9 @@
 正式服务、演示服务器（demo.cclsp.top）、推送中转（push.cclsp.top）和 Bot 的电脑（Docker 沙盒）都是容器，
 由 `/opt/osa/docker/compose.yaml`（就是这里的 `compose.yaml`）管。服务器上只有独立的 `docker-compose`（v2），没有 `docker compose` 插件。
 
-以前 Bot 用云电脑（Instabox），Docker 电脑（`computer` 容器）默认不启动。2026-12-04 起云电脑是应用市场里的应用，rn 上没加（那边的 Instabox 已经不用了），
-所以部署这一版以后 Bot 用的是 Docker 沙盒：服务器上还没有 `osa-computer` 镜像，先 `docker-compose build computer`（或者在 Mac 上构建好再 `docker save | ssh rn docker load`），
-再 `docker-compose up -d computer`，不然 Bot 没有电脑可用。Chrome 开着时这个容器要占几百 MB 到 1 GB 内存。不用了 `docker-compose stop computer`。
+Bot 用的电脑是 Docker 沙盒（`computer` 容器，镜像 `osa-computer:2`，2026-12-04 起和别的服务一起 `up -d`；Chrome 开着时占几百 MB 到 1 GB 内存）。
+以前用云电脑（Instabox）时这个容器默认不启动；现在云电脑是应用市场里的应用，rn 上没加。电脑镜像在服务器上构建就行（只装包、不编译）：
+`docker-compose -f compose.yaml -f compose.rust.yaml build computer`，构建前把 `src/` 换成要部署的代码。
 
 | 目录 | 内容 |
 |---|---|

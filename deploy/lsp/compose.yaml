@@ -40,10 +40,9 @@ services:
     networks: [osa]
 
   # Bot 的电脑（Docker 沙盒）：服务只经 computer-socket 卷里的 unix socket 找它，不挂 docker.sock；单独一个网络，连不到服务。
-  # 以前这台服务器用云电脑（Instabox），这个容器默认不启动（profiles）。2026-12-04 起云电脑是应用市场里的应用、这里没加，
-  # Bot 用的就是这个 Docker 沙盒：docker-compose up -d computer。不用了 docker-compose stop computer（computer-data 卷里的文件和登录状态还在）
+  # 2026-12-04 起 Bot 用的就是这个 Docker 沙盒（云电脑 Instabox 是应用市场里的应用，这里没加），和别的服务一起 up -d。
+  # 以前用云电脑时它挂在 profiles: [computer] 下默认不启动。computer-data 卷里放着文件和浏览器的登录状态
   computer:
-    profiles: [computer]
     build:
       context: src/osa/computer/image
     image: osa-computer:2
