@@ -66,6 +66,11 @@ COPY --from=web /src/osa/static/dist osa/static/dist
 COPY --from=build /out/ server/target/debug/
 # 文档的测试（contract/test_docs.py）要这个程序，没有就整个文件跳过
 COPY --from=oad /usr/local/bin/open-agent-docs /usr/local/bin/
+# Open Artifact 的测试（contract/test_artifacts.py）要 open-artifact，没有也整个文件跳过。只装在测试镜像里，
+# 版本取 server/crates/osa/src/artifacts.rs 的 VERSION（桌面 App 用 npx 装的就是它），两边不会对不上
+RUN --mount=type=bind,source=server/crates/osa/src/artifacts.rs,target=/tmp/artifacts.rs \
+    v=$(sed -n 's/^pub const VERSION: &str = "\(.*\)";/\1/p' /tmp/artifacts.rs) && test -n "$v" \
+ && npm install -g --no-audit --no-fund --cache /tmp/npm-cache "@open-artifact/cli@$v" && rm -rf /tmp/npm-cache
 # 测试在 docker run 里跑，不在构建时跑：构建的环境里建不了沙箱要的命名空间，run_code 那几项会全挂。
 # 写成一条命令：退出码就是测试的结果，CI 靠它判断过没过
 CMD ["uv", "run", "pytest", "contract", "-q", "-p", "no:cacheprovider"]

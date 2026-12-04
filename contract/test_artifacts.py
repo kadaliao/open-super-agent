@@ -155,8 +155,23 @@ def test_disable_and_enable(asrv):
 
 
 def bridges(srv) -> list[int]:
-    out = subprocess.run(["pgrep", "-P", str(srv.proc.pid), "-f", "harness --stdio --harness osa"], capture_output=True, text=True).stdout
-    return [int(x) for x in out.split()]
+    """服务起的桥进程。Linux 直接读 /proc（测试镜像里没有 pgrep），macOS 用 pgrep"""
+    want = "harness --stdio --harness osa"
+    if not os.path.isdir("/proc"):
+        out = subprocess.run(["pgrep", "-P", str(srv.proc.pid), "-f", want], capture_output=True, text=True).stdout
+        return [int(x) for x in out.split()]
+    found = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            ppid = int(Path(f"/proc/{d}/stat").read_text().rsplit(")", 1)[1].split()[1])
+            cmd = Path(f"/proc/{d}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        except (OSError, IndexError, ValueError):
+            continue   # 进程刚好退了
+        if ppid == srv.proc.pid and want in cmd:
+            found.append(int(d))
+    return found
 
 
 def test_bridge_that_dies_comes_back(asrv):

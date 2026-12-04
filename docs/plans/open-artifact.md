@@ -51,7 +51,7 @@ rn 自己的站点（artifacts.cclsp.top）照旧在 `deploy/lsp` 里，对 rn �
 
 ## 第 2–4 步：OSA 接 daemon（桌面版）、应用市场（2026-12-04 已完成）
 
-代码在 `server/crates/osa/src/artifacts.rs`，测试 `contract/test_artifacts.py`（要 open-artifact 程序，带 OSA_DESKTOP=1 跑）。
+代码在 `server/crates/osa/src/artifacts.rs`，测试 `contract/test_artifacts.py`（要 open-artifact 程序，带 OSA_DESKTOP=1 跑；CI 的测试镜像里按 `VERSION` 装了这个程序，所以在 CI 上也跑）。
 服务器版没有代码，只是一份清单（`open-artifact-site.yaml`：填站点地址，连 `{site}/mcp`，OAuth 登录），测试在 `contract/test_apps.py`。
 
 - **挂在应用下面**：清单 `osa/catalog/apps/open-artifact.yaml`，连接方式 `builtin`（新的，不能写别的连接参数），`recommended: true`。
