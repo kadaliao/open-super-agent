@@ -1,6 +1,7 @@
 //! Open Super Agent 的 iPhone App：只连服务器，手机上不跑服务。
 //! 界面就是服务器自己的网页（和桌面版的“连接到我的服务器”一样，不打包进 App），外壳只加：
-//! 扫码配对、推送（经推送中转，见 docs/mobile.md）、弹出页、下载后弹分享面板、图标上的待确认数。
+//! 扫码配对、推送（经推送中转，见 docs/mobile.md）、弹出页、下载后弹分享面板、图标上的待确认数，
+//! 以及上架要的几样：第一次用之前同意“AI 和你的数据”说明、隐私政策、举报 Bot 的回复（APP_UI）。
 mod store;
 
 use serde_json::{json, Value};
@@ -41,9 +42,78 @@ const BRIDGE: &str = r#"(function () {
     },
     openSheet: function (url) { return call('mobile_open_sheet', { url: String(url) }); },
     switchServer: function () { quiet('mobile_switch_server'); },
-    takePendingOpen: function () { return call('mobile_take_pending_open'); }
+    takePendingOpen: function () { return call('mobile_take_pending_open'); },
+    // 举报一条回复（text 是回复的文字，chat/title 是哪个对话）、打开 App 菜单。rect 是按钮在页面里的位置（iPad 上弹框指着它）
+    report: function (info) { quiet('mobile_report', { info: info || {} }); },
+    appMenu: function (rect) { quiet('mobile_app_menu', { rect: rect || null }); }
   };
 })();"#;
+
+/// App 往服务器的网页界面里加的两个按钮（网页本身没有，旧版、新版服务器都一样加）：
+/// - Bot 每条回复下面“复制 / 回复”旁边的“举报”；
+/// - 对话顶栏右边的 ⓘ：App 菜单（举报问题、AI 和你的数据、隐私政策、帮助、切换服务器）。
+/// 找不到这些位置（网页改版了）就什么都不加；App 菜单在连接页（设置 → 手机 App → 切换服务器）也有。
+const APP_UI: &str = r#"(function () {
+  var d = window.osaDesktop;
+  if (!d || !d.report || window.top !== window) return;
+  var zh = function (s) { return /[\u4e00-\u9fff]/.test(s || ''); };
+  var rect = function (el) { var r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  var chat = function () {
+    var h = document.querySelector('.chat-head .head-name');
+    return { chat: Number(localStorage.getItem('osa.active')) || null, title: h ? h.textContent.trim() : '' };
+  };
+  var text = function (msg) {   // 回复的文字，不带下面那一行按钮和折起来的“思考了几秒”
+    var body = msg.querySelector('.msg-body') || msg, out = [];
+    for (var i = 0; i < body.children.length; i++) {
+      var c = body.children[i];
+      if (!c.classList.contains('msg-actions') && !c.classList.contains('thinking')) out.push(c.innerText || c.textContent || '');
+    }
+    return out.join('\n').trim().slice(0, 1500);
+  };
+  var scan = function () {
+    document.querySelectorAll('.msg.bot .msg-actions:not([data-osa-report])').forEach(function (row) {
+      row.setAttribute('data-osa-report', '');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost-btn osa-report';
+      b.textContent = zh(row.textContent) ? '举报' : 'Report';
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var m = row.closest('.msg'), c = chat();
+        d.report({ text: m ? text(m) : '', chat: c.chat, title: c.title, rect: rect(b) });
+      };
+      row.appendChild(b);
+    });
+    document.querySelectorAll('.chat-head .head-actions:not([data-osa-menu])').forEach(function (bar) {
+      bar.setAttribute('data-osa-menu', '');
+      var hint = bar.querySelector('[title]'), cn = zh(hint && hint.getAttribute('title'));
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'icon-btn osa-app-menu';
+      b.title = cn ? 'App 菜单：举报问题、AI 说明、隐私政策' : 'App menu: report a problem, AI notice, privacy policy';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+      b.onclick = function (e) { e.stopPropagation(); var r = rect(b), c = chat(); r.chat = c.chat; r.title = c.title; d.appMenu(r); };
+      bar.insertBefore(b, bar.firstChild);
+    });
+  };
+  var queued = false;
+  var later = function () {
+    if (queued) return;
+    queued = true;
+    setTimeout(function () { queued = false; try { scan(); } catch (e) {} }, 250);
+  };
+  var start = function () { later(); new MutationObserver(later).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();"#;
+
+/// 隐私政策、帮助页、收举报的邮箱（举报 24 小时内处理，写在 App Store 的审核说明里）
+const PRIVACY_URL: &str = "https://kadaliao.github.io/apps/osa/privacy/";
+const SUPPORT_URL: &str = "https://kadaliao.github.io/apps/osa/support/";
+const REPORT_EMAIL: &str = "xingyiliao@icloud.com";
+
+/// “AI 和你的数据”说明的版本（文字在 setup/setup.js 和 Swift 的 AppMenu.swift）。改了说明就加 1，已经同意过的人会再看一次
+const NOTICE_VERSION: u32 = 1;
 
 /// 网页界面自己会落到的路径（`/`、`/apps`、`/library`、`/library/pages/12`，见 web/src/App.tsx），和桌面版一样。
 /// 服务器上别的页面（Bot 生成的报告页 /api/pages/1/raw、分享页 /s/…）不给授权
@@ -76,6 +146,15 @@ pub fn tr(zh_text: &'static str, en: &'static str) -> &'static str {
 
 fn state(app: &AppHandle) -> tauri::State<'_, State> {
     app.state::<State>()
+}
+
+/// 用户同意过现在这一版“AI 和你的数据”说明没有。没同意之前不连任何服务器
+fn agreed(app: &AppHandle) -> bool {
+    state(app).cfg.lock().unwrap().ai_notice >= NOTICE_VERSION
+}
+
+fn need_notice() -> String {
+    tr("请先看完并同意“AI 和你的数据”说明", "Please read and agree to “AI and your data” first").to_string()
 }
 
 fn trace(what: std::fmt::Arguments) {
@@ -170,7 +249,10 @@ fn grant(app: &AppHandle, origin: &Url) {
         return;
     }
     let mut cap = CapabilityBuilder::new(format!("server-{}", granted.len())).remote(server_pattern(origin)).local(false).window("main");
-    for cmd in ["set-badge", "open-external", "log", "set-theme", "push-current", "push-subscribe", "push-unsubscribe", "push-status", "open-sheet", "switch-server", "take-pending-open"] {
+    for cmd in [
+        "set-badge", "open-external", "log", "set-theme", "push-current", "push-subscribe", "push-unsubscribe", "push-status", "open-sheet",
+        "switch-server", "take-pending-open", "report", "app-menu",
+    ] {
         cap = cap.permission(format!("allow-mobile-{cmd}"));
     }
     if app.add_capability(cap).is_ok() {
@@ -198,6 +280,12 @@ fn connect(app: &AppHandle, origin: Url, ticket: &str) -> Result<(), String> {
 
 /// 扫了二维码（系统相机打开了 opensuperagent://pair?...）
 fn on_pair(app: &AppHandle, pair: Pair) {
+    // 还没同意 AI 说明：先在连接页上看说明，同意了再接着连（accept_notice）
+    if !agreed(app) {
+        *state(app).pair.lock().unwrap() = Some(pair);
+        show_setup(app, "?pair=1");
+        return;
+    }
     let configured = state(app).cfg.lock().unwrap().url.clone().and_then(|u| normalize(&u));
     // 已经连着另一台服务器：先问一下，免得一个恶意的二维码把 App 悄悄连到别人的服务器上
     if configured.as_ref().is_some_and(|c| c.origin() != pair.server.origin()) {
@@ -282,19 +370,66 @@ fn setup_state(app: AppHandle) -> Value {
         "zh": zh(),
         "error": st.error.lock().unwrap().clone(),
         "pair": pair.map(|p| p.server.origin().ascii_serialization()),
+        "notice": agreed(&app),
+        "version": app.package_info().version.to_string(),
     })
 }
 
 #[tauri::command(async)]
 fn choose_remote(app: AppHandle, url: String) -> Result<(), String> {
+    if !agreed(&app) {
+        return Err(need_notice());
+    }
     let origin = normalize(&url).ok_or_else(|| tr("地址不对，比如 https://osa.example.com", "That address doesn't look right, e.g. https://osa.example.com").to_string())?;
     connect(&app, origin, "")
 }
 
 #[tauri::command(async)]
 fn confirm_pair(app: AppHandle) -> Result<(), String> {
+    if !agreed(&app) {
+        return Err(need_notice());
+    }
     let pair = state(&app).pair.lock().unwrap().take().ok_or("no pending pair")?;
     connect(&app, pair.server, &pair.ticket)
+}
+
+/// 同意了“AI 和你的数据”说明。resume：接着做刚才因为没同意而停下的事（扫到的二维码、打开上次的服务器）；
+/// 在连接页上手动填地址的，页面自己再调 choose_remote
+#[tauri::command]
+fn accept_notice(app: AppHandle, resume: bool) {
+    {
+        let st = state(&app);
+        let mut cfg = st.cfg.lock().unwrap();
+        cfg.ai_notice = NOTICE_VERSION;
+        store::save(&st.dir, &cfg);
+    }
+    if !resume {
+        return;
+    }
+    let pending = state(&app).pair.lock().unwrap().take();
+    let saved = state(&app).cfg.lock().unwrap().url.clone().and_then(|u| normalize(&u));
+    if let Some(p) = pending {
+        on_pair(&app, p);
+    } else if let Some(origin) = saved {
+        open_server(&app, origin, None);
+    }
+}
+
+/// 不同意：扫到的二维码也不连了，留在连接页
+#[tauri::command]
+fn decline_notice(app: AppHandle) {
+    state(&app).pair.lock().unwrap().take();
+}
+
+/// 连接页上的“隐私政策”“帮助”：在 App 里用 Safari 的页面打开
+#[tauri::command(async)]
+async fn open_page(app: AppHandle, which: String) -> Result<(), String> {
+    let url = match which.as_str() {
+        "privacy" => PRIVACY_URL,
+        "support" => SUPPORT_URL,
+        _ => return Err("unknown page".into()),
+    };
+    app.osa_ios().call::<Value>("openSafari", json!({ "url": url })).await.map(|_| ())
 }
 
 #[tauri::command]
@@ -420,6 +555,46 @@ fn mobile_switch_server(app: AppHandle, webview: tauri::Webview) {
     show_setup(&app, "?switch=1");
 }
 
+/// 网页上点了一条回复下面的“举报”：弹出原生的举报单（选原因、发邮件给开发者，带上服务器、对话和这条回复）
+#[tauri::command(async)]
+async fn mobile_report(app: AppHandle, webview: tauri::Webview, info: Value) -> Result<(), String> {
+    if !from_ui(&webview) {
+        return Err("not allowed".into());
+    }
+    let args = report_args(&app, &info)?;
+    app.osa_ios().call::<Value>("report", args).await.map(|_| ())
+}
+
+/// 对话顶栏上的 ⓘ：App 菜单（举报问题、AI 和你的数据、隐私政策、帮助、切换服务器），都在 Swift 那边处理
+#[tauri::command(async)]
+async fn mobile_app_menu(app: AppHandle, webview: tauri::Webview, rect: Option<Value>) -> Result<(), String> {
+    if !from_ui(&webview) {
+        return Err("not allowed".into());
+    }
+    let rect = rect.unwrap_or(Value::Null);
+    let mut args = report_args(&app, &json!({ "chat": rect.get("chat"), "title": rect.get("title") }))?;
+    args["rect"] = rect;
+    app.osa_ios().call::<Value>("appMenu", args).await.map(|_| ())
+}
+
+/// 举报单要的东西：哪台服务器、哪个对话、回复的文字（最多 1500 字）、收件的邮箱、帮助和隐私政策的地址
+fn report_args(app: &AppHandle, info: &Value) -> Result<Value, String> {
+    let server = current_origin(app)?;
+    let s = |k: &str| info.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let text: String = s("text").chars().take(1500).collect();
+    let title: String = s("title").chars().take(80).collect();
+    let chat = match (info.get("chat").and_then(Value::as_i64), title.is_empty()) {
+        (Some(id), false) => format!("#{id} ({title})"),
+        (Some(id), true) => format!("#{id}"),
+        (None, false) => title,
+        (None, true) => String::new(),
+    };
+    Ok(json!({
+        "server": server, "chat": chat, "text": text, "zh": zh(), "email": REPORT_EMAIL,
+        "privacy": PRIVACY_URL, "support": SUPPORT_URL, "rect": info.get("rect").cloned().unwrap_or(Value::Null),
+    }))
+}
+
 #[tauri::command(async)]
 async fn mobile_take_pending_open(app: AppHandle, webview: tauri::Webview) -> Result<Option<String>, String> {
     if !from_ui(&webview) {
@@ -489,6 +664,7 @@ fn build_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let (load, dl) = (app.clone(), app.clone());
     WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .initialization_script(BRIDGE)
+        .initialization_script(APP_UI)
         .on_page_load(move |w, p| on_main_load(&load, &w, p.event(), p.url()))
         .on_download(move |_, event| on_download(&dl, event))
         .build()
@@ -500,9 +676,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_osa_ios::init())
         .invoke_handler(tauri::generate_handler![
-            setup_state, choose_remote, confirm_pair, cancel_pair,
+            setup_state, choose_remote, confirm_pair, cancel_pair, accept_notice, decline_notice, open_page,
             mobile_set_badge, mobile_set_theme, mobile_open_external, mobile_log, mobile_push_current, mobile_push_subscribe,
-            mobile_push_unsubscribe, mobile_push_status, mobile_open_sheet, mobile_switch_server, mobile_take_pending_open
+            mobile_push_unsubscribe, mobile_push_status, mobile_open_sheet, mobile_switch_server, mobile_take_pending_open,
+            mobile_report, mobile_app_menu
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
@@ -520,8 +697,9 @@ pub fn run() {
             build_main(&handle)?;
             #[cfg(debug_assertions)]
             start_autotest(&handle);
-            // 上次连过的服务器：直接打开（登录状态在 WKWebView 的 cookie 里）
-            if let Some(origin) = cfg.url.as_deref().and_then(normalize) {
+            // 上次连过的服务器：直接打开（登录状态在 WKWebView 的 cookie 里）。
+            // 还没同意过 AI 说明（新装的，或者从没有这份说明的旧版升级上来）：先留在连接页看说明，同意了再打开
+            if let Some(origin) = cfg.url.as_deref().and_then(normalize).filter(|_| cfg.ai_notice >= NOTICE_VERSION) {
                 open_server(&handle, origin, None);
             }
             Ok(())

@@ -24,6 +24,13 @@ button.primary{background:var(--acc);color:var(--acc-fg);border-color:var(--acc)
 .server{font-weight:600;word-break:break-all;color:var(--fg)}
 section{display:flex;flex-direction:column;gap:14px}
 .stack{display:flex;flex-direction:column;gap:10px}   /* 不能写在标签的 style 里：Tauri 的 CSP 会挡掉内联样式 */
+.card p.fine{font-size:13px;color:var(--fg3)}
+.hint{margin:0;color:var(--fg2);font-size:14px;text-align:center}
+footer{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:4px}
+.links{display:flex;justify-content:center;flex-wrap:wrap;gap:0 16px}
+.links button,.card button.link{width:auto;padding:6px 2px;border:0;border-radius:0;background:none;color:var(--fg2);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.card button.link{align-self:flex-start;padding:0}
+.ver{color:var(--fg3);font-size:12px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -47,7 +54,21 @@ section{display:flex;flex-direction:column;gap:14px}
       </form>
       <p class="err" id="err" hidden></p>
     </div>
+    <p class="hint" id="noticeHint" hidden data-t="noticeHint"></p>
     <button id="back" hidden data-t="back"></button>
+  </section>
+
+  <!-- 第一次连服务器之前：AI 和你的数据（同意 / 取消）；以后点下面的链接还能再看 -->
+  <section id="notice" hidden>
+    <div class="card">
+      <h2 data-t="noticeTitle"></h2>
+      <p data-t="notice1"></p>
+      <p data-t="notice2"></p>
+      <p class="fine" id="noticeAsk" data-t="noticeAsk"></p>
+      <button class="link" id="noticePrivacy" type="button" data-t="privacy"></button>
+      <button class="primary" id="noticeOk" type="button" data-t="noticeOk"></button>
+      <button id="noticeNo" type="button" data-t="noticeNo"></button>
+    </div>
   </section>
 
   <section id="pair" hidden>
@@ -62,6 +83,15 @@ section{display:flex;flex-direction:column;gap:14px}
   </section>
 
   <section id="opening" hidden><p class="sub" data-t="opening"></p></section>
+
+  <footer id="foot" hidden>
+    <div class="links">
+      <button id="lnkPrivacy" type="button" data-t="privacy"></button>
+      <button id="lnkNotice" type="button" data-t="noticeTitle"></button>
+      <button id="lnkSupport" type="button" data-t="support"></button>
+    </div>
+    <span class="ver" id="ver"></span>
+  </footer>
 </main>
 <script src="setup.js"></script>
 </body>

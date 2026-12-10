@@ -5,6 +5,9 @@ fn main() {
         "choose_remote",
         "confirm_pair",
         "cancel_pair",
+        "accept_notice",
+        "decline_notice",
+        "open_page",
         "mobile_set_badge",
         "mobile_open_external",
         "mobile_log",
@@ -16,6 +19,8 @@ fn main() {
         "mobile_open_sheet",
         "mobile_switch_server",
         "mobile_take_pending_open",
+        "mobile_report",
+        "mobile_app_menu",
     ])))
     .expect("tauri build");
 }

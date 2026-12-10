@@ -27,7 +27,7 @@ struct StatusResult: Encodable { let status: String }
 /// App 的 Rust 部分（mobile/src-tauri）通过 run_mobile_plugin 调这里；服务器的网页调不到（没有给网页开这个插件的命令）。
 /// 命令在 Tauri 的后台队列里执行，碰界面的地方都切回主线程。
 class OsaPlugin: Plugin, UNUserNotificationCenterDelegate {
-    private weak var web: WKWebView?
+    weak var web: WKWebView?   // AppMenu.swift 也用（iPad 上弹框指着网页里的按钮）
     private var pending: (origin: String, url: String)?
     private let push = PushRegistrar(store: KeychainStore(accessGroup: appGroup))
     private var grace: UIBackgroundTaskIdentifier = .invalid

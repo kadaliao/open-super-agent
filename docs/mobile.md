@@ -4,7 +4,7 @@ iOS 的原生 App，用 Tauri 2 做（和桌面 App 同一套），代码在 `mo
 界面就是服务器自己的网页界面，服务器升级界面就跟着升级：开着的 App 回到前台时发现服务器升级过，顶上会提示“有新版本了”，点“更新”就换上。
 App 本身（原生部分）的新版本走 TestFlight。
 
-现在是 0.23.0，在 TestFlight 上内部测试，还不能公开安装。接下来是公开测试，然后上架 App Store（先上中国大陆以外的地区，中国区要先办 APP 备案）。
+现在是 0.30.0，在 TestFlight 上内部测试，还不能公开安装。接下来是公开测试，然后上架 App Store（先上中国大陆以外的地区，中国区要先办 APP 备案）。
 
 <p align="center">
   <img src="images/ios-connect.png" width="200" alt="第一次打开：扫码连接，或者填服务器地址">
@@ -20,6 +20,19 @@ App 本身（原生部分）的新版本走 TestFlight。
   只能用一次的登录票（`POST /api/pair` 发的，要先登录）；没开登录的服务器只有地址。
 - 也可以在 App 里手动填地址，在服务器的登录页输密码。
 - 手机要能打开这个地址：局域网 IP、Tailscale 或者自己的域名都行，`localhost` 不行。
+
+## AI 说明、隐私政策和举报
+
+- 第一次连服务器之前，App 先显示“AI 和你的数据”：你发的消息、照片和文件会发到你连的服务器，由服务器主人设置的模型（比如 DeepSeek）处理，
+  App 的开发者收不到对话。点“同意并继续”才连，点“取消”就不连。从没有这份说明的旧版升级上来的，第一次打开也会先看到它。
+- 之后随时能再看：连接页底下的“AI 和你的数据”，或者对话顶栏右边 App 加的 ⓘ。
+- [隐私政策](https://kadaliao.github.io/apps/osa/privacy/)：连接页（包括扫码后的确认页）底下、ⓘ 菜单里都有，在 App 里打开。
+- 举报：Bot 每条回复下面“复制 / 回复”旁边有“举报”，ⓘ 菜单里有“举报问题”。选了原因后写一封发给开发者（xingyiliao@icloud.com）的邮件，
+  带上服务器地址、对话和这条回复的文字，发之前能看、能改；手机上没设置邮件的，给出邮箱并能把举报内容复制下来。举报 24 小时内处理。
+- “举报”和 ⓘ 是 App 往服务器的网页界面里加的（`src-tauri/src/lib.rs` 的 `APP_UI`），找的是网页里的 `.msg.bot .msg-actions` 和
+  `.chat-head .head-actions`，网页改了这两处要跟着改；找不到就不加，ⓘ 菜单里的东西在连接页（设置 → 手机 App → 切换服务器）底下也有。
+  弹出来的菜单、举报单是原生的（`plugin/ios/Sources/OsaPlugin/AppMenu.swift`）。说明的文字在 `setup/setup.js` 和 `AppMenu.swift` 各有一份，
+  改了要把 `lib.rs` 的 `NOTICE_VERSION` 加 1，同意过的人会再看一次。
 
 ## 推送
 
@@ -70,7 +83,7 @@ cd src-tauri && cargo test --lib                      # 地址、配对链接、
   `swift/WebPushCrypto/` 是 App 和通知扩展共用的解密和钥匙存取。
 - Xcode 工程在 `src-tauri/gen/apple/`，提交进仓库。改 `project.yml` 后在那个目录里跑 `xcodegen generate`；
   别再跑 `tauri ios init`，它会把通知扩展、权限、文案这些改动冲掉。
-- 网页和 App 之间的接口是 `window.osaDesktop`（`web/src/desktop.ts`），手机版多了 `platform: 'ios'`、`push`（含只查不问的 `status()`）、`openSheet`、
+- 网页和 App 之间的接口是 `window.osaDesktop`（`web/src/desktop.ts`），手机版多了 `platform: 'ios'`、`push`（含只查不问的 `status()`）、`openSheet`、`report`、`appMenu`、
   `takePendingOpen`；`switchServer` 桌面版 0.21.1 起也有。只有服务器的网页界面（`/`、`/apps`、`/library`、`/library/pages/<编号>`）能调，
   Bot 生成的报告页调不到。
 - 要在模拟器上点系统界面（通知权限框的“允许”、锁屏、点一条通知），用 `mobile/uitest/run.sh <设备 UDID> <步骤> [文字]`，
