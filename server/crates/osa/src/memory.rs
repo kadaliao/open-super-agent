@@ -310,6 +310,10 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
         if r == "assistant" || kind == "result" {
             c = no_leak(&c);
         }
+        // 用户停下的回复（stopreply.rs）：让 Bot 知道自己说到哪被打断了
+        if r == "assistant" && py::truthy(&meta["stopped"]) {
+            c = format!("{c}{}{STOPPED_NOTE}", if c.is_empty() { "" } else { "\n\n" });
+        }
         let mstr = |k: &str| -> String { meta[k].as_str().map(String::from).unwrap_or_default() };
         let note_or = |c: &str| -> String {
             let n = mstr("note");
@@ -393,6 +397,9 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
     }
     msgs
 }
+
+/// 停下的回复后面给模型看的一句
+pub const STOPPED_NOTE: &str = "（这条回复写到这里被用户停止了，没有说完；用户没要求就不用接着说）";
 
 fn image_ids(meta: &Value, all: bool) -> String {
     meta["attachments"]

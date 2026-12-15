@@ -58,6 +58,7 @@ pub mod server;
 pub mod settings;
 pub mod skills;
 pub mod sources;
+pub mod stopreply;
 pub mod task;
 pub mod tasklog;
 pub mod taskstore;

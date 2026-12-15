@@ -124,6 +124,12 @@ async fn ws_run(sock: WebSocket) {
                     data["prefix"].as_str(),
                 );
             }
+            // 停止回复（stopreply.rs）：正在这个对话里写的回复停下，群里后面排着的不说了
+            Some("stop") => {
+                if let Some(cid) = py::to_int(&data["chat_id"]) {
+                    crate::stopreply::stop(cid);
+                }
+            }
             Some("visibility") => {
                 if let Some(c) = CLIENTS.lock().get_mut(&id) {
                     c.watching = py::truthy(&data["visible"]);
