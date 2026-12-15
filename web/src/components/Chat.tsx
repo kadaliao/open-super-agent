@@ -15,6 +15,7 @@ import { imagePrice, setAsAvatar } from './AvatarTools'
 import { LinkEmbed, Linkify, textEmbeds } from './Embeds'
 import { cardFor, registerCard, taskTone, type CardProps } from '../cards'
 import { McpAppView } from './Applet'
+import { SecretOrElicit, SecretUseNote } from './SecretCards'
 import { HeadStatus, names, role } from './BotStatus'
 import type { AppView } from '../mcpapp'
 
@@ -674,6 +675,7 @@ export function ApprovalCard({ a, inTask }: { a: Approval; inTask?: boolean }) {
   if (a.doubt) return <DoubtCard a={a} />
   if (a.kind === 'question') return <QuestionCard a={a} />
   if (a.kind === 'help') return <HelpCard a={a} />
+  if (a.kind === 'secret' || a.kind === 'elicit') return <SecretOrElicit a={a} inTask={inTask} />
   if (a.tool === 'generate_image') return <DrawCard a={a} />
   if (a.tool in BOT_DONE) return <BotAdminCard a={a} />
   if (a.tool === 'desktop') return <DesktopCard a={a} />
@@ -693,6 +695,7 @@ export function ApprovalCard({ a, inTask }: { a: Approval; inTask?: boolean }) {
       {!inTask && <div className="approval-src">{tn('来自任务 #{id}{origin}：{goal}', { id: a.task_id, origin: <Origin a={a} />, goal: a.goal })}</div>}
       {a.expires ? <div className="approval-note">{t('后台任务，{time} 前没确认按拒绝处理', { time: new Date(a.expires * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })}</div> : null}
       <pre className="approval-args">{a.args}</pre>
+      <SecretUseNote a={a} />
       {shell && scopes.includes('always') && <div className="approval-prefix">
         <span className="approval-note">{t('以这个开头的命令：')}</span>
         <input value={prefix} onChange={e => setPrefix(e.target.value)} spellCheck={false} aria-label={t('命令前缀')} />
@@ -916,6 +919,8 @@ export function PendingApprovals({ here, from }: { here: (a: Approval) => boolea
         <div key={a.id} className="elsewhere">
           <span><Icon name="alert" size={14} className="lead warn" />{a.kind === 'help' ? t('{name} 的任务 #{id} 需要你帮忙，卡片在它的私聊里', { name: b?.name || '', id: a.task_id })
             : a.kind === 'question' ? t('{name} 的任务 #{id} 有个问题要问你，卡片在它的私聊里', { name: b?.name || '', id: a.task_id })
+            : a.kind === 'secret' ? t('{name} 要一个密钥，卡片在它的私聊里', { name: b?.name || '' })
+            : a.kind === 'elicit' ? t('{name} 的任务里有个应用在问你，卡片在它的私聊里', { name: b?.name || '' })
             : a.doubt ? t('{name} 的任务 #{id} 有一步说不准做没做成，等你决定，卡片在它的私聊里', { name: b?.name || '', id: a.task_id })
             : a.tool === 'generate_image' ? t('{name} 想画一张图，等你确认，卡片在它的私聊里', { name: b?.name || '' })
             : a.tool === 'use_mac' ? t('{name} 想把任务 #{id} 派到你的 Mac 上做，等你确认，卡片在它的私聊里', { name: b?.name || '', id: a.task_id })

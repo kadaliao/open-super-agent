@@ -39,7 +39,7 @@ export type Task = {
 // 一张卡（需求）的简称：编号（不属于项目的是 null）和标题。完整的卡见 board.ts
 export type NeedRef = { id: number; key: string | null; title: string }
 // 任务在等你什么：approval 等你确认、help 请你接手电脑、question 等你回答；没在等是 null
-export type WaitingKind = 'approval' | 'help' | 'question' | null
+export type WaitingKind = 'approval' | 'help' | 'question' | 'secret' | 'elicit' | null
 // 任务能不能接着说（见 docs/plans/tasks-board.md 的“接口约定 → 任务”）。旧版服务没有这几项
 export type TaskTurns = {
   waiting_kind?: WaitingKind
@@ -84,7 +84,7 @@ export type DesktopState = {
 }
 // kind：approval 确认操作、help 请你接手电脑、question 任务问你的问题（ask_user：question 问题，options 可选的回答）
 export type Approval = {
-  id: number; kind?: 'approval' | 'help' | 'question'; task_id: number; bot_id: number; chat_id: number; origin_chat_id?: number; tool: string; goal: string
+  id: number; kind?: 'approval' | 'help' | 'question' | 'secret' | 'elicit'; task_id: number; bot_id: number; chat_id: number; origin_chat_id?: number; tool: string; goal: string
   origin_thread?: number   // 任务是在讨论串里派的：origin_chat_id 是讨论串所在的对话，这个是讨论串
   args: string; ts: number; expires?: number | null; status?: string; always?: boolean
   once?: boolean   // 只能一次一次地允许（新建、修改、删除 Bot，Worker 的 ask_approval），没有“本次任务内允许”“总是允许”
@@ -96,6 +96,9 @@ export type Approval = {
   edited?: string[]     // 同意时改过的
   mac?: number; mac_name?: string   // 派到你的 Mac 上的任务（请你帮忙时去那台 Mac 上处理）
   question?: string; options?: string[]
+  secret?: { name: string; why: string; exists?: boolean }   // kind secret：Bot 要的密钥（值走 /api/approvals/{id}/answer）
+  elicit?: ElicitReq   // kind elicit：应用在工具调用当中问你（MCP elicitation）
+  secrets?: string[]   // 这一步要用到的保险库密钥（带 secrets 的终端命令、run_code）
   // 服务重启时这一步（写操作）正在做、说不准做没做成，Bot 要再做一次：started 那一步开始的时间（秒），checked Bot 查过什么（可能是空的）
   doubt?: { started: number; tool: string; args: any; checked: string; why?: 'stall' | 'stopped' | 'restart' }
   answer?: string   // 这个页面上你在卡片上选的：问题的回答，说不准的那一步选的 done / stop（服务端的事件里没有，卡片有了结果后显示）
@@ -146,11 +149,17 @@ export type Settings = {
 }
 export type SearchHit = { kind: 'memory' | 'page'; ref: number; title: string; snippet: string; bot_id: number | null; sub: string; score: number }
 export type AppState = 'connected' | 'connecting' | 'login' | 'needs_login' | 'off' | 'error'
+// 应用的中途提问：mode form 按 fields 画表单，url 给一个 https 链接（host 是网站）
+export type ElicitField = { key: string; type: string; title: string; description?: string; required?: boolean; options?: { value: string; title: string }[]; multi?: boolean
+  format?: string; minimum?: number; maximum?: number; maxLength?: number; default?: any }
+export type ElicitReq = { app: string; title?: string; mode: 'form' | 'url'; message: string; form?: { fields: ElicitField[] }; url?: string; host?: string }
+export type AppPrompt = { name: string; title?: string; description?: string; arguments: { name: string; title?: string; description?: string; required?: boolean }[] }
 export type App = {
   name: string; catalog: string; type: 'stdio' | 'http' | 'sse' | 'builtin'   // builtin：OSA 自己接的（Open Artifact）
   command: string; args: string[]; env: Record<string, string>; url: string; headers: string[]; oauth: boolean
   deny: string[]; confirm: string | string[]
   enabled: boolean; status: string; state: AppState; tools: string[]; connected: boolean; confirm_tools: string[]
+  prompts?: AppPrompt[]   // 应用的提示词模板（输入框 / 菜单里）
 }
 // 应用市场里的一项。kind：oauth 登录授权 / token 填密钥 / none 免配置。
 // 登录授权的也可以先填字段（比如自己建的 OAuth 客户端）；client：用户自己建的客户端，要告诉他回调地址

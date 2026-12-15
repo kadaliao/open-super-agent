@@ -10,7 +10,7 @@ export const COLUMNS: Column[] = ['todo', 'doing', 'waiting', 'done']   // 看�
 
 // 卡片下面的一个任务（waiting_kind：approval 等你确认、help 请你接手电脑、question 等你回答）
 export type NeedTask = {
-  id: number; bot_id: number; status: string; waiting_kind: 'approval' | 'help' | 'question' | null
+  id: number; bot_id: number; status: string; waiting_kind: 'approval' | 'help' | 'question' | 'secret' | 'elicit' | null
   goal: string; last_action?: string; elapsed?: number
 }
 // 一张卡（需求）。key 是项目里的编号（OPC-12），不属于项目的是 null；auto_title：标题直接取自你的原话（source_text）
@@ -96,7 +96,7 @@ const lastTask = (n: Need): NeedTask | undefined => n.tasks.reduce<NeedTask | un
 // 卡在“等你处理”的原因：任务在等你，或者最近一个任务没做完
 export function waitReason(n: Need): string {
   const w = n.tasks.find(x => x.waiting_kind)
-  if (w) return w.waiting_kind === 'question' ? t('等你回答') : w.waiting_kind === 'help' ? t('请你接手电脑') : t('等你确认')
+  if (w) return ['question', 'secret', 'elicit'].includes(w.waiting_kind || '') ? t('等你回答') : w.waiting_kind === 'help' ? t('请你接手电脑') : t('等你确认')
   const last = lastTask(n)
   if (last?.status === 'failed') return t('任务失败了')
   if (last?.status === 'cancelled') return t('任务取消了')
