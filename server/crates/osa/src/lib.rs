@@ -48,6 +48,7 @@ pub mod providers;
 pub mod push;
 pub mod registry;
 pub mod relay;
+pub mod reminders;
 pub mod router;
 pub mod routes;
 pub mod routines;
@@ -101,5 +102,6 @@ pub fn background() {
     tokio::spawn(consolidate::schedule_loop());
     videos::resume();
     tokio::spawn(board::watcher());
+    tokio::spawn(reminders::run()); // 卡片到点提醒：起来先补发错过的
     tokio::spawn(taskstore::resume()); // 重启前在做的任务接着做
 }

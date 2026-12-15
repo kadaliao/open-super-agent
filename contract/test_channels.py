@@ -311,6 +311,13 @@ def test_word_command_and_settings(srv, fake, tg, channel):
     assert srv.put("/api/channels/settings", {"public_url": "https://osa.example.com/"})["public_url"] == "https://osa.example.com"
 
 
+def test_reminder_text(srv, fake, tg, channel):
+    """卡片到点的提醒在聊天软件里是一段文字（网页上的按钮这里没有）。"""
+    bot = channel["bot"]
+    srv.post("/api/needs", {"title": "给 Tele 的提醒", "start": False, "assignee_bot_id": bot["id"], "remind": time.time() + 1})
+    until(lambda: any("⏰" in t and "给 Tele 的提醒" in t for t in tg.texts(OWNER)), what="提醒发到 Telegram")
+
+
 def test_disable_and_delete(srv, tg, channel):
     cid = channel["id"]
     c = srv.patch(f"/api/channels/{cid}", {"enabled": False})
@@ -354,6 +361,20 @@ def test_push(srv, fake, pushsvc):
     assert r["results"] == ["ok"]
     assert srv.post("/api/push/unsubscribe", {"endpoint": f"{pushsvc.url}/w/phone"})["count"] == 0
     idle(srv)
+
+
+def test_push_reminder(srv, pushsvc):
+    """卡片到点的提醒：没有页面正被看着时推送，标题是“谁提醒你”。"""
+    priv, auth = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
+    keys = {"p256dh": b64u(point(priv)), "auth": b64u(auth)}
+    srv.post("/api/push/subscribe", {"subscription": {"endpoint": f"{pushsvc.url}/w/remind", "keys": keys}})
+    p = next(b for b in srv.get("/api/bootstrap")["bots"] if b["is_primary"])
+    srv.post("/api/needs", {"title": "推送的提醒", "start": False, "remind": time.time() + 1})
+    hit = until(lambda: [g for g in pushsvc.got if g[0] == "/w/remind" and "推送的提醒" in decrypt(g[2], priv, auth)["body"]],
+                what="提醒推到手机")[0]
+    msg = decrypt(hit[2], priv, auth)
+    assert msg["title"] == f"{p['name']} 提醒你" and msg["url"] == f"/?chat={p['chat_id']}"
+    srv.post("/api/push/unsubscribe", {"endpoint": f"{pushsvc.url}/w/remind"})
 
 
 # ======================================================================

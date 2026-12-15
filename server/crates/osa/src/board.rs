@@ -10,7 +10,7 @@ use crate::router::{self, Dispatch};
 use crate::task::Task;
 use crate::tasklog::DISPATCH;
 use crate::web::{ApiError, Body, Q, Res, ok, qi, qs};
-use crate::{approvals, bots, memories, providers, py, server};
+use crate::{approvals, bots, memories, providers, py, reminders, server};
 use axum::extract::Path;
 use axum::routing::{get, post};
 use parking_lot::Mutex;
@@ -38,6 +38,10 @@ pub fn migrate() {
          create table if not exists need_tasks(need_id integer, task_id integer, primary key(need_id, task_id));
          create index if not exists need_tasks_task on need_tasks(task_id);",
     );
+    // 到期和提醒（reminders.rs）：due 到期、remind 提醒时间，都是时间戳；alarmed 是已经为哪个时间提醒过（重启也不重发）
+    for col in ["due", "remind", "alarmed"] {
+        db::add_column("needs", col, "real");
+    }
 }
 
 // ---------- 事件 ----------
@@ -206,7 +210,7 @@ fn link(need_id: i64, task_id: i64) -> bool {
 // ---------- 卡片 ----------
 
 const COLS: &str = "n.id, n.project_id, n.no, n.title, n.auto_title, n.body, n.source_text, n.status, n.assignee_bot_id, n.after,
-    n.origin_chat, n.origin_msg, n.created, n.updated, n.archived, n.started, n.start_msg, p.key, p.name";
+    n.origin_chat, n.origin_msg, n.created, n.updated, n.archived, n.started, n.start_msg, p.key, p.name, n.due, n.remind";
 
 /// needs 表的一行
 #[derive(Clone, Debug, Default)]
@@ -229,6 +233,8 @@ struct Need {
     started: Option<f64>,
     start_msg: Option<i64>,
     pkey: Option<String>,
+    due: Option<f64>,
+    remind: Option<f64>,
 }
 
 impl Need {
@@ -252,6 +258,8 @@ impl Need {
             started: r.get(15).and_then(|v| v.as_f64()),
             start_msg: r.oi(16),
             pkey: r.get(17).and_then(|v| v.as_str()).map(String::from),
+            due: r.get(19).and_then(|v| v.as_f64()),
+            remind: r.get(20).and_then(|v| v.as_f64()),
         }
     }
 
@@ -361,10 +369,13 @@ fn card_of(n: &Need) -> Value {
         (Some(c), Some(m)) => json!({"chat_id": c, "message_id": m}),
         _ => Value::Null,
     };
+    // 过期：到期时间过了还没做完（完成、取消的不算）
+    let overdue = n.due.is_some_and(|d| d < py::now()) && col != "done" && col != "cancelled";
     json!({"id": n.id, "key": n.key(), "no": n.no, "project_id": n.project_id, "title": n.title, "auto_title": n.auto_title,
         "body": n.body, "source_text": n.source_text, "column": col, "assignee_bot_id": n.assignee, "after": n.after,
         "blocked_by": blocked, "progress": {"done": done, "total": tasks.len()}, "latest": latest(n, &tasks),
-        "tasks": tasks, "created": n.created, "updated": n.updated, "archived": n.archived, "origin": origin})
+        "tasks": tasks, "created": n.created, "updated": n.updated, "archived": n.archived, "origin": origin,
+        "due": n.due, "remind": n.remind, "overdue": overdue})
 }
 
 pub fn card(id: i64) -> Option<Value> {
@@ -490,14 +501,16 @@ struct NewNeed {
     after: Vec<i64>,
     origin: Option<(i64, i64)>,
     started: bool,
+    due: Option<f64>,
+    remind: Option<f64>,
 }
 
 fn insert(n: NewNeed) -> i64 {
     let now = py::now();
     let no = n.project_id.map(next_no);
-    db::insert(
+    let id = db::insert(
         "insert into needs(project_id, no, title, auto_title, body, source_text, status, assignee_bot_id, after,
-           origin_chat, origin_msg, created, updated, archived, started) values(?,?,?,?,?,?,'',?,?,?,?,?,?,0,?)",
+           origin_chat, origin_msg, created, updated, archived, started, due, remind) values(?,?,?,?,?,?,'',?,?,?,?,?,?,0,?,?,?)",
         params![
             n.project_id,
             no,
@@ -511,9 +524,15 @@ fn insert(n: NewNeed) -> i64 {
             n.origin.map(|o| o.1),
             now,
             now,
-            n.started.then_some(now)
+            n.started.then_some(now),
+            n.due,
+            n.remind
         ],
-    )
+    );
+    if n.due.is_some() || n.remind.is_some() {
+        crate::reminders::wake();
+    }
+    id
 }
 
 fn set(id: i64, col: &str, v: &Value) {
@@ -619,7 +638,9 @@ async fn create_need(Body(d): Body) -> Res {
     let project_id = check_project(&d["project_id"])?;
     let assignee = check_bot(&d["assignee_bot_id"])?;
     let after = check_after(None, &d["after"])?;
-    let id = insert(NewNeed { project_id, title, body, assignee, after, ..Default::default() });
+    let due = reminders::api_time(&d["due"], None)?;
+    let remind = reminders::api_time(&d["remind"], None)?;
+    let id = insert(NewNeed { project_id, title, body, assignee, after, due, remind, ..Default::default() });
     changed(id);
     if py::truthy(&d["start"]) {
         return ok(start(id)?);
@@ -639,6 +660,9 @@ async fn patch_need(Path(id): Path<i64>, Body(d): Body) -> Res {
     let project = d.get("project_id").map(check_project).transpose()?;
     let assignee = d.get("assignee_bot_id").map(check_bot).transpose()?;
     let after = d.get("after").map(|v| check_after(Some(id), v)).transpose()?;
+    // 到期、提醒：null 是去掉；没改的值（哪怕已经过了）照旧收
+    let due = d.get("due").map(|v| reminders::api_time(v, n.due)).transpose()?;
+    let remind = d.get("remind").map(|v| reminders::api_time(v, n.remind)).transpose()?;
     if let Some(t) = title {
         if t != n.title {
             set(id, "title", &json!(t));
@@ -661,11 +685,25 @@ async fn patch_need(Path(id): Path<i64>, Body(d): Body) -> Res {
     if let Some(a) = after {
         set(id, "after", &json!(py::dumps_u(&json!(a))));
     }
+    if due.is_some() || remind.is_some() {
+        set_times(id, due, remind);
+    }
     changed(id);
     ok(card(id).unwrap_or(Value::Null))
 }
 
-async fn need_action(Path((id, action)): Path<(i64, String)>) -> Res {
+/// 改到期、提醒时间（外层 None 是不改，内层 None 是去掉）。改了以后提醒重新算
+pub fn set_times(id: i64, due: Option<Option<f64>>, remind: Option<Option<f64>>) {
+    if let Some(d) = due {
+        set(id, "due", &json!(d));
+    }
+    if let Some(r) = remind {
+        set(id, "remind", &json!(r));
+    }
+    reminders::wake();
+}
+
+async fn need_action(Path((id, action)): Path<(i64, String)>, Body(d): Body) -> Res {
     match action.as_str() {
         "start" => ok(start(id)?),
         "done" => ok(finish(id, "done")?),
@@ -673,6 +711,18 @@ async fn need_action(Path((id, action)): Path<(i64, String)>) -> Res {
         "archive" | "restore" => {
             need_or_404(id)?;
             set(id, "archived", &json!(if action == "archive" { 1 } else { 0 }));
+            changed(id);
+            ok(card(id).unwrap_or(Value::Null))
+        }
+        // 过会儿再提醒：{"for": "1h" | "tomorrow" | "week"}
+        "snooze" => {
+            let n = need_or_404(id)?;
+            if n.archived || !n.status.is_empty() || matches!(column_of(&n), "done" | "cancelled") {
+                return Err(ApiError::bad(t!("卡片已经结束了，不用再提醒")));
+            }
+            let at = reminders::snooze_at(d["for"].as_str().unwrap_or(""), py::now())
+                .ok_or_else(|| ApiError::bad(t!("过会儿提醒只能选 1 小时后、明天、下周")))?;
+            set_times(id, None, Some(Some(at)));
             changed(id);
             ok(card(id).unwrap_or(Value::Null))
         }
@@ -708,11 +758,29 @@ async fn board(q: Q) -> Res {
         wh.push("n.created <= ?".into());
         args.push(json!(t));
     }
+    // 到期：today 今天到期的、overdue 过了到期时间的（都只看没做完的；“今天”按服务这台机器的时区，和定时任务一样）
+    let due = qs(&q, "due").map(str::trim).filter(|s| !s.is_empty());
+    let (day0, day1) = reminders::today(py::now());
+    match due {
+        Some("today") => {
+            wh.push("n.due >= ? and n.due < ?".into());
+            args.extend([json!(day0), json!(day1)]);
+        }
+        Some("overdue") => {
+            wh.push("n.due < ?".into());
+            args.push(json!(py::now()));
+        }
+        Some(_) => return Err(ApiError::bad(t!("due 只能是 today 或 overdue"))),
+        None => {}
+    }
     let limit = qi(&q, "limit").unwrap_or(200).clamp(1, 1000) as usize;
     let before = qi(&q, "before").filter(|b| *b > 0);
     let sql = format!("select {COLS} from needs n left join projects p on p.id=n.project_id where {} order by n.id desc", wh.join(" and "));
     let needs: Vec<Need> = db::rows(&sql, rusqlite::params_from_iter(args.iter().map(J))).iter().map(Need::from_row).collect();
     let mut cards: Vec<Value> = needs.iter().map(card_of).collect();
+    if due.is_some() {
+        cards.retain(|c| c["column"] != "done" && c["column"] != "cancelled");
+    }
     // 各列的总数（不受分页、“只留最近 500 张”影响；侧栏的数字用它）
     let mut counts: serde_json::Map<String, Value> = COLUMNS.iter().map(|c| (c.to_string(), json!(0))).collect();
     for c in &cards {
@@ -939,6 +1007,38 @@ pub fn attach(task_id: i64, bot_id: i64, chat_id: i64, need: &str, need_id: Opti
     Some(id)
 }
 
+/// add_need：记一张待办卡，不派任务。交给调它的 Bot（主 Bot 记的是 null）；来源是这个对话里用户最近的一句话
+pub fn add_todo(bot_id: i64, chat_id: i64, title: &str, body: &str, project: &str, due: Option<f64>, remind: Option<f64>) -> Result<Value, String> {
+    let detail = |e: ApiError| e.detail.as_str().unwrap_or("").to_string();
+    let title = clean_title(&json!(title)).map_err(detail)?;
+    let body = clean_body(&json!(body)).map_err(detail)?;
+    let project_id = match project.trim() {
+        "" => None,
+        k => Some(project_id_by_key(k).ok_or_else(|| {
+            let keys: Vec<String> = list_projects().iter().map(|p| py::str_of(&p["key"])).collect();
+            format!("没有项目 {k}（现有：{}）", if keys.is_empty() { "无".into() } else { keys.join("、") })
+        })?),
+    };
+    let primary = bots::get(bot_id).is_some_and(|b| b["is_primary"] == true);
+    let (msg, text) = match db::row("select id, content from messages where chat_id=? and role='user' order by id desc limit 1", params![chat_id]) {
+        Some(r) => (Some(r.i(0)), r.s(1)),
+        None => (None, String::new()),
+    };
+    let id = insert(NewNeed {
+        project_id,
+        title,
+        body,
+        source_text: text,
+        assignee: (!primary).then_some(bot_id),
+        origin: msg.map(|m| (chat_id, m)),
+        due,
+        remind,
+        ..Default::default()
+    });
+    changed(id);
+    Ok(card(id).unwrap_or(Value::Null))
+}
+
 /// 卡片的 id 或编号（`12`、`"12"`、`"OPC-12"`）→ 卡片 id。没有这张卡是 None
 pub fn resolve_need(v: &Value) -> Option<i64> {
     if let Some(i) = v.as_i64() {
@@ -1026,7 +1126,24 @@ pub fn update_need(bot_id: i64, args: &Value) -> String {
                 format!("已把卡片 {label} 移出项目")
             }
         }
-        a => format!("没改：action 只能是 rename、merge、cancel、done、move，不认识 {a}"),
+        "schedule" => {
+            if args.get("due").is_none_or(|v| v.is_null()) && args.get("remind").is_none_or(|v| v.is_null()) {
+                return "没改：schedule 要写 due 或 remind（去掉写 none）".into();
+            }
+            let due = match args.get("due").filter(|v| !v.is_null()).map(|v| reminders::tool_time(v, py::now())).transpose() {
+                Ok(v) => v,
+                Err(e) => return format!("没改：due {e}"),
+            };
+            let remind = match args.get("remind").filter(|v| !v.is_null()).map(|v| reminders::tool_time(v, py::now())).transpose() {
+                Ok(v) => v,
+                Err(e) => return format!("没改：remind {e}"),
+            };
+            set_times(n.id, due, remind);
+            changed(n.id);
+            let now = load(n.id).unwrap_or(n);
+            format!("已改好卡片 {label}：{}", reminders::times_line(now.due, now.remind))
+        }
+        a => format!("没改：action 只能是 rename、merge、cancel、done、move、schedule，不认识 {a}"),
     }
 }
 
@@ -1129,7 +1246,8 @@ pub fn state_block(bot_id: i64) -> String {
         }
         let ts: Vec<String> = running_tasks(n.id).iter().map(|t| format!("#{t}")).collect();
         let tasks = if ts.is_empty() { String::new() } else { format!("（任务 {}）", ts.join("、")) };
-        cards.push(format!("- {} [{}] {}{tasks}", n.key().unwrap_or_else(|| format!("卡片 #{}", n.id)), column_zh(col), n.title));
+        let times = if n.due.is_some() || n.remind.is_some() { format!("（{}）", reminders::times_line(n.due, n.remind)) } else { String::new() };
+        cards.push(format!("- {} [{}] {}{tasks}{times}", n.key().unwrap_or_else(|| format!("卡片 #{}", n.id)), column_zh(col), n.title));
         if cards.len() >= 20 {
             break;
         }
@@ -1206,13 +1324,13 @@ pub fn notes_for(task_id: i64) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::memory;
     use std::sync::Once;
 
-    /// 临时数据目录和配置（不碰 data/）
-    fn setup() {
+    /// 临时数据目录和配置（不碰 data/）。brief.rs 的测试也用它（同一个测试进程只能有一个数据目录）
+    pub(crate) fn setup() {
         static ONCE: Once = Once::new();
         ONCE.call_once(|| {
             let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
@@ -1244,7 +1362,7 @@ mod tests {
         id
     }
 
-    fn primary() -> i64 {
+    pub(crate) fn primary() -> i64 {
         db::scalar_i64("select id from bots where is_primary=1", [])
     }
 

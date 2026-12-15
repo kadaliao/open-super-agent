@@ -1359,5 +1359,19 @@
   "文档服务在 {n} 秒内没有连上": "Docs didn't connect within {n} seconds",
   "云电脑正在被用着（{who}），等用完再停用或删掉": "The cloud computer is in use ({who}). Disable or remove it once that's done",
   "已连接，在 设置 → 电脑 里选“云电脑”就换过去": "Connected. Pick \"Cloud computer\" in Settings → Computer to switch to it",
-  "先在应用市场里添加「云电脑（Instabox）」": "Add \"Cloud computer (Instabox)\" from the app market first"
+  "先在应用市场里添加「云电脑（Instabox）」": "Add \"Cloud computer (Instabox)\" from the app market first",
+  "卡片已经结束了，不用再提醒": "This card is already finished; no reminder needed",
+  "过会儿提醒只能选 1 小时后、明天、下周": "Remind later can only be in 1 hour, tomorrow or next week",
+  "due 只能是 today 或 overdue": "due must be today or overdue",
+  "{who} 提醒你": "Reminder from {who}",
+  "{at} 已经过了，要选以后的时间": "{at} has already passed; pick a later time",
+  "时间要写成 YYYY-MM-DD HH:MM，比如 2026-12-16 10:00": "Write the time as YYYY-MM-DD HH:MM, e.g. 2026-12-16 10:00",
+  "今天 {hm}": "today {hm}",
+  "明天 {hm}": "tomorrow {hm}",
+  "昨天 {hm}": "yesterday {hm}",
+  "（{when} 已到期）": " (was due {when})",
+  "（{when} 到期）": " (due {when})",
+  "⏰ 提醒：{card}": "⏰ Reminder: {card}",
+  "⏰ 到点的卡（{n} 张）：": "⏰ Cards due for a reminder ({n}):",
+  "（本该 {when} 提醒，那时服务没开着）": "(Should have been sent at {when}, but the service was off)"
 }

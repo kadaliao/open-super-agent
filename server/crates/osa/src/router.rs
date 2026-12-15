@@ -584,6 +584,7 @@ impl Router {
                 ("memories", &if recent.is_empty() { String::new() } else { format!("\n\n{recent}") }),
                 ("turn", &self.turn_block(&ctx.turn)),
                 ("board", &self.board_block(cid)),
+                ("now", &crate::reminders::when_zh(py::now())),
             ],
         );
         let viewer = if ctx.chat["kind"] == "group" { Some(self.bot_id) } else { None };
