@@ -10,6 +10,7 @@ pub fn extra() -> axum::Router {
         .merge(docs::routes())
         .merge(media::routes())
         .merge(search::routes())
+        .merge(chatsearch::routes())
         .merge(unfurl::routes())
         .merge(avatars::routes())
         .merge(outputs::routes())

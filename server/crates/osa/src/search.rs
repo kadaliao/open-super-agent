@@ -330,6 +330,11 @@ fn visible(kinds: &[&str], bot_id: Option<i64>) -> (String, Vec<Value>) {
 
 /// 返回 [{kind, ref, title, snippet, bot_id, sub, score}]，同一个页面只出一次。subs 为空是不限
 pub async fn search(q: &str, bot_id: Option<i64>, kinds: &[&str], limit: usize, subs: &[&str]) -> Vec<Value> {
+    search_with(q, bot_id, kinds, limit, subs, true).await
+}
+
+/// semantic=false：只按词找，不去算查询的向量（⌘K 面板边打字边搜，算向量每次都要花钱）
+pub async fn search_with(q: &str, bot_id: Option<i64>, kinds: &[&str], limit: usize, subs: &[&str], semantic: bool) -> Vec<Value> {
     let q = q.trim();
     if q.is_empty() {
         return vec![];
@@ -355,7 +360,7 @@ pub async fn search(q: &str, bot_id: Option<i64>, kinds: &[&str], limit: usize, 
             *ranks.entry(r.i(0)).or_insert(0.0) += 1.0 / (60 + i) as f64;
         }
     }
-    if let Some(e) = embed_config() {
+    if let Some(e) = embed_config().filter(|_| semantic) {
         let model = e["model"].as_str().unwrap_or("").to_string();
         let ok_time = py::now() - STATUS.lock().failed > 60.0;
         if ok_time && db::exists("select 1 from search_docs where vec is not null and model=? limit 1", [&model]) {
@@ -450,14 +455,21 @@ pub async fn tool_search_memory(c: Call) -> Out {
     let kinds: &[&str] = match scope.as_str() {
         "memories" => &["memory"],
         "pages" => &["page"],
+        "chats" => &[],
         _ => &["memory", "page"],
     };
     let q = if py::truthy(&c.args["query"]) { py::str_of(&c.args["query"]) } else { String::new() };
-    let hits = search(&q, Some(c.bot_id()), kinds, 8, &[]).await;
-    if hits.is_empty() {
-        return "没找到相关的记忆或页面".into();
+    let hits = if kinds.is_empty() { vec![] } else { search(&q, Some(c.bot_id()), kinds, 8, &[]).await };
+    // 以前的对话和发过的文件（chatsearch.rs）：只找这个 Bot 看得到的对话
+    let chats = if matches!(scope.as_str(), "all" | "chats") {
+        crate::chatsearch::tool_lines(&q, c.bot_id(), if scope == "chats" { 10 } else { 5 })
+    } else {
+        vec![]
+    };
+    if hits.is_empty() && chats.is_empty() {
+        return if scope == "chats" { "以前的对话里没找到".into() } else { "没找到相关的记忆、页面或以前的对话".into() };
     }
-    hits.iter()
+    let mut lines: Vec<String> = hits.iter()
         .map(|h| {
             if h["kind"] == "memory" {
                 let who = if h["bot_id"].is_null() {
@@ -478,9 +490,9 @@ pub async fn tool_search_memory(c: Call) -> Out {
                 )
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .into()
+        .collect();
+    lines.extend(chats);
+    lines.join("\n").into()
 }
 
 async fn api_search(q: Q) -> Res {

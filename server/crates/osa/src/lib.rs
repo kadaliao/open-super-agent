@@ -24,6 +24,7 @@ pub mod bots;
 pub mod builtin;
 pub mod catalog;
 pub mod channels;
+pub mod chatsearch;
 pub mod computer;
 pub mod consolidate;
 pub mod dm;
@@ -89,6 +90,7 @@ pub fn modules_migrate() {
     push::migrate();
     media::migrate();
     doctext::migrate();
+    chatsearch::migrate();
     consolidate::migrate();
     board::migrate();
     taskstore::migrate();
@@ -100,6 +102,7 @@ pub fn background() {
     tokio::spawn(media::gc_loop());
     tokio::spawn(prices::price_loop());
     tokio::spawn(search::startup());
+    tokio::spawn(chatsearch::startup()); // 老消息第一次在后台建索引，不卡启动
     tokio::spawn(consolidate::schedule_loop());
     videos::resume();
     tokio::spawn(board::watcher());
