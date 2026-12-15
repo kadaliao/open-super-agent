@@ -924,7 +924,7 @@ export function StreamMessage({ chat, chatId }: { chat: ChatT; chatId: number })
       <div className="msg-body">
         <Speaker bot={who} show={chat.kind === 'group'} />
         <Thinking text={stream.thinking} live={!stream.text} seconds={(Date.now() - stream.started) / 1000} />
-        {stream.text ? <Markdown text={stream.text + ' ▍'} /> : !stream.thinking && <div className="typing"><i /><i /><i /></div>}
+        {stream.text ? <Markdown text={stream.text + ' ▍'} live /> : !stream.thinking && <div className="typing"><i /><i /><i /></div>}
       </div>
     </div>
   )
@@ -958,6 +958,15 @@ export function PendingApprovals({ here, from }: { here: (a: Approval) => boolea
       )
     })}
   </>
+}
+
+// 消息画完以后又变高了（Mermaid 图画好）：本来在最底下的，跟着滚到底
+export function useStickOnGrow(scroller: React.RefObject<HTMLDivElement | null>, stick: React.MutableRefObject<boolean>) {
+  useEffect(() => {
+    const h = () => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight }
+    window.addEventListener('osa-grew', h)
+    return () => window.removeEventListener('osa-grew', h)
+  }, [scroller, stick])
 }
 
 // 主对话和讨论串各有滚动面板。消息渲染、输入框自动聚焦之后，再把焦点交给原卡片。
@@ -1016,6 +1025,7 @@ export default function Chat({ onToggleDetails }: { onToggleDetails: () => void 
     lastSeen.current = { chat: active, id: last }
   }, [messages, stream?.text, stream?.thinking, floating])
   useEffect(() => { stick.current = true; setBelow(0) }, [active])
+  useStickOnGrow(scroller, stick)
   useMessageTarget(active, scroller, stick)
 
   const onScroll = () => {
