@@ -58,3 +58,10 @@
 .mmd-err { padding: 8px 12px; color: var(--bad); font-size: var(--fs-3); border-bottom: 1px solid var(--line); }
 .mmd .code-wrap { margin: 0; }
 .mmd .code-wrap pre { border: 0; border-radius: 0; }
+
+/* 界面的一块出错了：一句话和“重新加载” */
+.boundary { margin: 24px auto; max-width: 420px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+  display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.boundary p { margin: 0; color: var(--fg2); font-size: var(--fs-4); }
+.boundary code { font-size: var(--fs-2); color: var(--fg3); word-break: break-all; }
+main.boundary-main { display: flex; align-items: flex-start; justify-content: center; }

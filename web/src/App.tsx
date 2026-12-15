@@ -18,6 +18,7 @@ import { GroupPanel, NewGroupDialog } from './components/Groups'
 import { ImageViewer } from './components/Media'
 import UpdateBar from './components/UpdateBar'
 import { useDrawer } from './swipe'
+import Boundary from './components/Boundary'
 
 export default function App() {
   const ready = useStore(s => s.ready)
@@ -157,15 +158,20 @@ export default function App() {
     <div className={'app' + (panel ? ' with-panel' : '') + (side ? ' side-open' : '')}>
       <button className="mobile-menu icon-btn" onClick={() => setSide(true)} title={t('打开侧栏')} aria-label={t('打开侧栏')}><Icon name="menu" size={18} /></button>
       <div className="side-mask" onClick={() => setSide(false)} />
-      <Sidebar onNewBot={() => setNewBot(true)} onNewGroup={() => setNewGroup(true)} onSettings={() => setSettings('')} onClose={() => setSide(false)} />
-      {view === 'library' ? <Library /> : view === 'apps' ? <Market /> : view === 'observe' ? <Observe /> : view === 'board' ? <Board /> : <Chat onToggleDetails={() => { if (thread) { closeThread(); setDetails(true) } else setDetails(!details) }} />}
-      {view === 'chat' && thread ? <ThreadPanel /> : details && view === 'chat' && (chat?.kind === 'group'
-        ? <GroupPanel chat={chat} onClose={() => setDetails(false)} tab={tab} setTab={setTab} />
-        : <BotPanel onClose={() => setDetails(false)} tab={tab} setTab={setTab} />)}
-      {newBot && <NewBotDialog onClose={() => setNewBot(false)} />}
-      {newGroup && <NewGroupDialog onClose={() => setNewGroup(false)} />}
-      {settings !== false && <Settings initial={settings || undefined} onClose={() => setSettings(false)} />}
-      {onboard && <Onboarding onClose={() => setOnboard(false)} />}
+      {/* 各块自己兜住出错（Boundary.tsx）：一块坏了显示一句话和“重新加载”，别的照常用 */}
+      <Boundary><Sidebar onNewBot={() => setNewBot(true)} onNewGroup={() => setNewGroup(true)} onSettings={() => setSettings('')} onClose={() => setSide(false)} /></Boundary>
+      <Boundary main resetKey={`${view}:${chat?.id}`}>
+        {view === 'library' ? <Library /> : view === 'apps' ? <Market /> : view === 'observe' ? <Observe /> : view === 'board' ? <Board /> : <Chat onToggleDetails={() => { if (thread) { closeThread(); setDetails(true) } else setDetails(!details) }} />}
+      </Boundary>
+      <Boundary resetKey={`${chat?.id}:${thread}:${tab}`}>
+        {view === 'chat' && thread ? <ThreadPanel /> : details && view === 'chat' && (chat?.kind === 'group'
+          ? <GroupPanel chat={chat} onClose={() => setDetails(false)} tab={tab} setTab={setTab} />
+          : <BotPanel onClose={() => setDetails(false)} tab={tab} setTab={setTab} />)}
+      </Boundary>
+      {newBot && <Boundary><NewBotDialog onClose={() => setNewBot(false)} /></Boundary>}
+      {newGroup && <Boundary><NewGroupDialog onClose={() => setNewGroup(false)} /></Boundary>}
+      {settings !== false && <Boundary><Settings initial={settings || undefined} onClose={() => setSettings(false)} /></Boundary>}
+      {onboard && <Boundary><Onboarding onClose={() => setOnboard(false)} /></Boundary>}
       <NeedHost />
       <ImageViewer />
       <UpdateBar />
