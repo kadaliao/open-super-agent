@@ -1041,6 +1041,7 @@
   "修改群头像": "Change group avatar",
   "不用图片，用成员的头像拼": "Remove image, use members' avatars",
   "「{name}」没存到电脑里（{error}）：Bot 能看到图，但不能用它处理文件": "“{name}” was not saved to the computer ({error}): the Bot can see the image but cannot work with the file",
+  "「{name}」没存到电脑里（{error}）：Bot 能读里面的文字，但不能用它处理文件": "“{name}” was not saved to the computer ({error}): the Bot can read its text but cannot work with the file",
   "移除": "Remove",
   "在新标签页打开": "Open in new tab",
   "电脑里的文件": "File on the computer",

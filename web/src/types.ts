@@ -14,7 +14,8 @@ export type Chat = {
 }
 // 消息的附件（meta.attachments，见 server 的 media.rs）：path 是电脑里的文件，media 是存在服务端的图片（缩略图、给模型看）
 // mac：path 在你的哪台 Mac 上（派到 Mac 上的任务发的文件），没有就在共用电脑里
-export type Attachment = { name: string; size?: number; path?: string; media?: string; mime?: string; w?: number; h?: number; mac?: number }
+// doc：服务端取过文字的文件（PDF、Word……），电脑没开时只有它、没有 path
+export type Attachment = { name: string; size?: number; path?: string; media?: string; mime?: string; w?: number; h?: number; mac?: number; doc?: string }
 export type Message = {
   id: number; ts: number; role: 'user' | 'assistant' | 'task'; content: string
   meta: Record<string, any>; bot_id: number | null

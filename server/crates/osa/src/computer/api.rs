@@ -577,8 +577,25 @@ async fn upload_file(q: Q, req: Request) -> Res {
     if data.len() > library::MAX_UPLOAD {
         return Err(ApiError::new(413, t!("文件太大（最多 {n} MB）", n = library::MAX_UPLOAD >> 20)));
     }
-    let c = files_pc(true).await?.ok_or_else(|| ApiError::bad("电脑没开"))?;
-    ok(library::put_file(&c, &dir, &name, &data).await.map_err(ApiError::bad)?)
+    // 对话里发的附件（uploads）：内容在手上，顺便取出文字（PDF、Word……，doctext.rs），之后读它不用再开电脑。
+    // 电脑没开成时，取到了文字的照样收下（没有 path），Bot 能读文字，只是不能在电脑里处理它
+    let doc = if dir.trim_matches('/') == "uploads" { crate::doctext::remember(&data, &name).await } else { None };
+    let put = match files_pc(true).await {
+        Ok(Some(c)) => library::put_file(&c, &dir, &name, &data).await.map_err(ApiError::bad),
+        Ok(None) => Err(ApiError::bad("电脑没开")),
+        Err(e) => Err(e),
+    };
+    match (put, doc) {
+        (Ok(mut v), Some(d)) => {
+            crate::doctext::link_path(&py::str_of(&v["path"]), &py::str_of(&d["id"]));
+            v["doc"] = d["id"].clone();
+            ok(v)
+        }
+        (Err(e), Some(d)) if matches!(d["status"].as_str(), Some("ok" | "partial")) => {
+            ok(json!({"name": name, "size": data.len(), "doc": d["id"], "error": e.detail}))
+        }
+        (r, _) => ok(r?),
+    }
 }
 
 async fn delete_file(q: Q) -> Res {

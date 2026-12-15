@@ -455,6 +455,7 @@
   "读取网页：{what}": "Read web page: {what}",
   "读取页面": "Read page",
   "读页面 #{id}": "Read page #{id}",
+  "读文件：{path}": "Read file: {path}",
   "账号下没有这台机器": "This machine isn't in your account",
   "资料在上面，请接着做": "The material is above. Please pick it up from here",
   "资料库最多 {n} 个页面，先删掉一些": "The Library can hold at most {n} pages. Delete some first",

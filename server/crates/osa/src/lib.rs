@@ -28,6 +28,7 @@ pub mod computer;
 pub mod consolidate;
 pub mod dm;
 pub mod docs;
+pub mod doctext;
 pub mod dsml;
 pub mod events;
 pub mod generation;
@@ -87,6 +88,7 @@ pub fn modules_migrate() {
     channels::migrate();
     push::migrate();
     media::migrate();
+    doctext::migrate();
     consolidate::migrate();
     board::migrate();
     taskstore::migrate();

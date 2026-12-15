@@ -65,3 +65,5 @@ p256 = { version = "0.13", features = ["ecdh", "ecdsa", "pkcs8", "pem"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 chrono-tz = "0.10"
 mailparse = "0.16"
+# 读 PDF 里的文字（doctext.rs）：纯 Rust，带 Adobe 的中文 CMap，自带解压炸弹的限制；不要默认的 ai 功能（会带上 HTTP 客户端）
+unpdf = { version = "0.57", default-features = false }

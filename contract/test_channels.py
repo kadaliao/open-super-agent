@@ -45,6 +45,7 @@ class FakeTelegram:
         self.next_update = 1
         self.next_msg = 100
         self.mids: dict[int, int] = {}   # 发出去的消息（sent 里那个 dict 的 id()）→ message_id
+        self.files: dict[str, bytes] = {}   # 用户发来的文件：file_id → 内容（getFile 和 /file/bot…/ 下载）
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -95,6 +96,14 @@ class FakeTelegram:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def do_GET(self):
+                prefix = f"/file/bot{TOKEN}/documents/"
+                data = fake.files.get(self.path[len(prefix):]) if self.path.startswith(prefix) else None
+                self.send_response(200 if data is not None else 404)
+                self.send_header("content-length", str(len(data or b"")))
+                self.end_headers()
+                self.wfile.write(data or b"")
+
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
                 token, method = self.path.split("/")[1][3:], self.path.split("/")[2]
@@ -114,6 +123,10 @@ class FakeTelegram:
                     return self._json({"ok": True, "result": []})
                 with fake.lock:
                     fake.sent.append((method, body))
+                if method == "getFile":
+                    data = fake.files.get(body.get("file_id"), b"")
+                    return self._json({"ok": True, "result": {"file_id": body.get("file_id"), "file_size": len(data),
+                                                              "file_path": f"documents/{body.get('file_id')}"}})
                 if method == "getMe":
                     return self._json({"ok": True, "result": {"id": 4242, "is_bot": True, "username": "osa_test_bot"}})
                 if method == "sendMessage":
@@ -273,6 +286,22 @@ def test_chat_through_telegram(srv, fake, tg, channel):
     assert srv.find(bot["chat_id"], kind="reset")
     tg.say(OWNER, "/help")
     until(lambda: any("/stop" in t for t in tg.texts(OWNER)), what="/help")
+
+
+def test_document_text_without_computer(srv, fake, tg, channel):
+    """Telegram 里发来的 Word 文档：服务收到内容时就取出文字，电脑关着 Bot 也能直接看（doctext.rs）。"""
+    import docfiles
+    bot = channel["bot"]
+    tg.files["doc1"] = docfiles.docx(["出差报销：机票一千二百元。"])
+    fake.script("router:Tele", "报销一千二")
+    tg.push(message={"message_id": 9001, "chat": {"id": OWNER, "type": "private"}, "from": {"id": OWNER, "first_name": "Test"},
+                     "caption": "帮我看看", "document": {"file_id": "doc1", "file_name": "报销.docx"}})
+    until(lambda: any("报销一千二" in t for t in tg.texts(OWNER)), what="回复")
+    user = srv.find(bot["chat_id"], role="user", text="帮我看看")[0]
+    a = user["meta"]["attachments"][0]
+    assert a["name"] == "报销.docx" and a["doc"] and "path" not in a   # 电脑没开：没存进电脑，文字照样有
+    body = [b for b in fake.bodies("router", "Tele") if any("报销.docx" in str(m["content"]) for m in b["messages"])][-1]
+    assert any("出差报销：机票一千二百元。" in str(m["content"]) for m in body["messages"])
 
 
 def test_approval_button(srv, fake, tg, channel):

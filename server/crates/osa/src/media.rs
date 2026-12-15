@@ -6,6 +6,7 @@
 //! - 用 /api/media/<id> 看，要登录（和头像不一样：对话里的图片是私人的）。内容不会变，可以长缓存。
 //! - 附件记在消息的 meta.attachments 里：[{name, size, path?, media?, mime?, w?, h?}]。path 是电脑里的文件
 //!   （content 里照旧写一行“[附件] 路径”，Router 和任务靠它找文件），media 是存在这里的图片（显示缩略图、给能看图的模型看）。
+//! - 附件里的 doc 是取过文字的文件（PDF、Word……，见 doctext.rs），对话模型直接看文字，不用开电脑。
 //! - 没有消息引用的图片放一天后清掉：刚传上来、还没发出去的不能删。删对话、删 Bot 时也清一次。
 
 use crate::db::{self, RowExt};
@@ -172,6 +173,7 @@ pub fn used() -> HashSet<String> {
 }
 
 pub fn gc() {
+    crate::doctext::gc();
     let keep = used();
     let old: Vec<String> = db::rows("select id from media where created < ?", params![py::now() - KEEP_S])
         .into_iter()
@@ -212,7 +214,16 @@ pub fn clean_attachments(items: &Value) -> Vec<Value> {
                 item["name"] = m["name"].clone();
             }
         }
-        if item.get("path").is_none() && item.get("media").is_none() {
+        // 取过文字的文件（PDF、Word……）：附件自己带的编号，或者按路径找上传时记下的（doctext.rs）
+        if let Some(d) = crate::doctext::attach_id(&a).or_else(|| crate::doctext::attach_id(&item)) {
+            if item["name"].as_str().unwrap_or("").is_empty()
+                && let Some(i) = crate::doctext::info(&d)
+            {
+                item["name"] = json!(i.name);
+            }
+            item["doc"] = json!(d);
+        }
+        if item.get("path").is_none() && item.get("media").is_none() && item.get("doc").is_none() {
             continue;
         }
         if item.get("size").is_none()
