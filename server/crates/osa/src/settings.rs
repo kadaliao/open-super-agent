@@ -58,7 +58,7 @@ pub fn apply() {
         if let Some(roles) = o.get("roles").and_then(|r| r.as_object()) {
             for (role, v) in roles {
                 if let Some(r) = c["roles"].get_mut(role).and_then(|r| r.as_object_mut()) {
-                    for k in ["provider", "model", "thinking", "reasoning_effort"] {
+                    for k in ["provider", "model", "thinking", "reasoning_effort", "fallbacks"] {
                         if let Some(x) = v.get(k) {
                             r.insert(k.into(), x.clone());
                         }
@@ -140,6 +140,18 @@ pub fn public() -> Value {
         .as_object()
         .map(|o| o.values().map(|v| (py::str_of(&v["provider"]), py::str_of(&v["model"]))).collect())
         .unwrap_or_default();
+    // 备用模型、Bot 自己选的模型也要单价和能不能看图
+    for r in ["router", "worker", "reviewer", "filter"] {
+        used.extend(crate::fallback::fallbacks(r));
+    }
+    for b in crate::bots::list_bots() {
+        for r in crate::fallback::BOT_ROLES {
+            let (p, m) = (b["models"][r]["provider"].as_str().unwrap_or("").to_string(), b["models"][r]["model"].as_str().unwrap_or("").to_string());
+            if !p.is_empty() {
+                used.push((p, m));
+            }
+        }
+    }
     if py::truthy(&emb["provider"]) && py::truthy(&emb["model"]) {
         used.push((s(&emb["provider"]), s(&emb["model"])));
     }
@@ -170,6 +182,7 @@ pub fn public() -> Value {
         "model_info": model_info,
         "prices": prices::info(),
         "problem": problem(),
+        "cooling": crate::fallback::public(),
         "language": i18n::lang(),
         "security": security::public(),
     })
@@ -182,6 +195,35 @@ fn int_of(v: &Value) -> Result<i64, String> {
 fn pm(e: &Value) -> (String, String) {
     let s = |v: &Value| if py::truthy(v) { py::str_of(v) } else { String::new() };
     (s(&e["provider"]).trim().to_string(), py::head(s(&e["model"]).trim(), 200))
+}
+
+/// 备用模型：[{provider, model}]，最多 5 个，重复的去掉；空的是不用备用
+fn clean_fallbacks(v: &Value) -> Result<Value, String> {
+    if v.is_null() {
+        return Ok(json!([]));
+    }
+    let Some(a) = v.as_array() else { return Err(crate::t!("备用模型的格式不对")) };
+    let mut out: Vec<Value> = vec![];
+    for f in a {
+        let (p, m) = pm(f);
+        if p.is_empty() && m.is_empty() {
+            continue;
+        }
+        if !providers::exists(&p) {
+            return Err(crate::t!("没有这个模型服务：{name}", name = p));
+        }
+        if m.is_empty() {
+            return Err(crate::t!("模型名字不能为空"));
+        }
+        let x = json!({"provider": p, "model": m});
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    if out.len() > 5 {
+        return Err(crate::t!("备用模型最多 {n} 个", n = 5));
+    }
+    Ok(json!(out))
 }
 
 pub fn save(data: &Value) -> Result<Value, String> {
@@ -210,10 +252,13 @@ pub fn save(data: &Value) -> Result<Value, String> {
             if roles_cfg.get(&role).is_none() {
                 continue;
             }
-            let mut v: Map<String, Value> = ["provider", "model", "thinking", "reasoning_effort"]
+            let mut v: Map<String, Value> = ["provider", "model", "thinking", "reasoning_effort", "fallbacks"]
                 .iter()
                 .filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone())))
                 .collect();
+            if let Some(f) = v.get("fallbacks") {
+                v.insert("fallbacks".into(), clean_fallbacks(f)?);
+            }
             if let Some(p) = v.get("provider") {
                 let p = py::str_of(p);
                 if !providers::exists(&p) {

@@ -3,7 +3,10 @@ export type Avatar = { shape: string; color: string; image?: string }
 export type Bot = {
   id: number; name: string; avatar: Avatar; instructions: string
   is_primary: boolean; created: number; chat_id: number
+  // 这个 Bot 自己选的模型（没有的角色跟随设置）；gone：选的服务被删了，现在跟随设置。旧版服务没有这一项
+  models?: Partial<Record<'router' | 'worker', BotModel>>
 }
+export type BotModel = { provider: string; model: string; gone?: boolean }
 export type Chat = {
   id: number; kind: 'direct' | 'group'; title: string; bot_ids: number[]
   // pinned：置顶的时间（侧栏上面那排按它排，先置顶的在前），0 是没置顶。lead：群聊的协调者
@@ -112,6 +115,8 @@ export type Provider = {
 }
 export type Preset = {
   id: string; title: string; base_url: string; color: string; desc: string; key_url?: string; embedding?: string; no_key?: boolean; note?: string
+  group?: 'cn' | 'intl' | 'hub' | 'local'   // 国内、国际、聚合平台、本机；“其他”没有
+  example?: string                          // 不列出模型的服务：选模型时填什么（note 里已经写了）
   models?: string[]   // 推荐的对话模型，前面的优先
 }
 // 单价是元 / 百万 token。source：config（config.yaml 手写）、models.dev（自动获取）、local（本机，免费）
@@ -121,7 +126,11 @@ export type ModelInfo = {
 }
 export type ModelItem = { id: string; kind: string; vision?: boolean; input?: number; output?: number }
 export type ModelList = { name: string; ok: boolean; error: string; note: string; models: string[]; items: ModelItem[]; ts: number }
-export type Role = { provider: string; model: string; thinking?: boolean; reasoning_effort?: string }
+export type Role = { provider: string; model: string; thinking?: boolean; reasoning_effort?: string; fallbacks?: { provider: string; model: string }[] }
+// 换下来正在冷却的模型（fallback.rs）：why 是 quota / rate / down / auth / missing，until 是 Unix 秒
+export type Cooling = { provider: string; model: string; why: string; reason: string; until: number; error: string }
+// 找到的本机模型服务（GET /api/providers/local）：added 是已经加过的服务名
+export type LocalFound = { id: string; title: string; preset: string; base_url: string; models: number; sample: string[]; added: string | null }
 export type Settings = {
   providers: Provider[]
   presets: Preset[]
@@ -143,6 +152,7 @@ export type Settings = {
   model_info: Record<string, ModelInfo>   // 键是 服务/模型
   prices: { source: string; updated: number; error: string; rate: number; currency: string; models: number }
   problem: string                         // 对话或后台任务的模型没法用的原因；能用是空
+  cooling?: Cooling[]                     // 换下来正在冷却的模型；旧版服务没有这一项
   language: 'zh' | 'en'                   // 界面语言
   // 服务器锁（local_exec 为 false：网页上不能让服务器执行任意命令）和演示模式，只能在服务器的 config.yaml 里改。旧版服务没有这一项
   // exec / apps：策略表（server 的 security.rs），没写新键时按 local_exec / demo 推出来

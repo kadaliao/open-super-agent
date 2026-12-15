@@ -9,6 +9,8 @@ import { BRANDS } from '../brandIcons'
 import { ask } from './Dialog'
 import { imagePrice, type ImageModel } from './AvatarTools'
 import { isEnter } from '../keys'
+import { CoolingList, Fallbacks } from './ModelFallbacks'
+import { PresetPicker } from './ProviderPicker'
 
 // 设置 → 模型：先加模型服务（地址 + API Key），再给每项工作选模型
 
@@ -85,6 +87,7 @@ export default function ModelSettings() {
         <Section title={t('各项工作用哪个模型')} desc={t('常做的事选便宜、快的，难的选强的。改了马上生效，点“测试”会真的调一次。')}>
           <div className="card-list">{[...ROLES.filter(r => s.roles[r.key]), ...extra].map(r => <RoleCard key={r.key} role={r} />)}</div>
         </Section>
+        <CoolingList />
         <Section title={t('按意思检索记忆和资料库')} desc={t('Bot 找以前的记忆和页面时用。不选也能按关键词找（中文按两个字一组）；选一个 embedding 模型后，说法不同、意思相近的也能找到。')}>
           <EmbeddingCard />
         </Section>
@@ -173,13 +176,7 @@ export function ProviderForm({ name, onDone, presetId, onBack, backLabel }: {
       <button className="back-link" onClick={() => onDone()}><Icon name="left" size={14} />{t('模型')}</button>
       <h3>{t('添加模型服务')}</h3>
       <p className="muted small">{t('选一个服务商。列表里没有的选“其他”，任何兼容 OpenAI 接口的都能用。')}</p>
-      <div className="preset-cards">
-        {s.presets.map(p => (
-          <button key={p.id} className="preset-card" onClick={() => pick(p)}>
-            <ProviderBadge preset={p.id} title={p.title} size={36} />
-            <span><b>{p.title}</b><span>{p.desc}</span></span>
-          </button>))}
-      </div>
+      <PresetPicker onPick={pick} onAdded={name => onDone(name)} />
     </div>
   )
 
@@ -293,9 +290,13 @@ function RoleCard({ role }: { role: RoleDef }) {
         <TestButton t={test} />
       </div>
       {test.res && !test.res.ok && <div className="role-error"><Icon name="alert" size={14} />{test.res.error}</div>}
+      {FALLBACK_ROLES.includes(role.key) && <Fallbacks role={role.key} />}
     </div>
   )
 }
+
+// 设置里能排备用模型的角色（汇总、整理也认 config.yaml 里写的 fallbacks）
+const FALLBACK_ROLES = ['router', 'worker']
 
 // 属性名 t 是引导页也在用的接口，组件里改叫 test，不挡住翻译函数 t
 export function TestButton({ t: test }: { t: ReturnType<typeof useTest> }) {
@@ -419,10 +420,12 @@ function EmbeddingCard() {
 }
 
 // ---------- 选模型：按服务分组，可以搜，也可以直接填名字 ----------
-export function ModelPicker({ kind, value, onChange, allowNone, only }: {
+export function ModelPicker({ kind, value, onChange, allowNone, only, noneLabel }: {
   kind: 'chat' | 'embedding'; value: { provider: string; model: string }; onChange: (provider: string, model: string) => void; allowNone?: boolean
   only?: string   // 只列这个服务的模型
+  noneLabel?: string   // allowNone 时“不选”那一项的字（默认是 embedding 的“不用”）
 }) {
+  const none = noneLabel || t('不用（只按关键词找）')
   const s = useStore(x => x.settings) as S
   const cur = s.prices.currency
   const { lists, load } = useContext(ListsCtx)
@@ -471,7 +474,7 @@ export function ModelPicker({ kind, value, onChange, allowNone, only }: {
         {value.provider && value.model ? <>
           <ModelIcon prov={prov} model={value.model} size={22} />
           <span className="mp-label"><span className="mp-prov">{prov?.title || value.provider}</span><span className="mp-model">{value.model}</span></span>
-        </> : <span className="mp-label muted">{allowNone ? t('不用（只按关键词找）') : t('选一个模型')}</span>}
+        </> : <span className="mp-label muted">{allowNone ? none : t('选一个模型')}</span>}
         <Icon name="chevron" size={14} />
       </button>
       {open && (
@@ -486,7 +489,7 @@ export function ModelPicker({ kind, value, onChange, allowNone, only }: {
           </div>
           <div className="mp-list">
             {allowNone && !lq && <button className={'mp-item' + (!value.provider ? ' on' : '')} onClick={() => choose('', '')}>
-              <span className="mp-id">{t('不用（只按关键词找）')}</span>{!value.provider && <Icon name="check" size={14} />}</button>}
+              <span className="mp-id">{none}</span>{!value.provider && <Icon name="check" size={14} />}</button>}
             {groups.map(({ p, l, items, exact }) => (
               <div key={p.name} className="mp-group">
                 <div className="mp-group-head">

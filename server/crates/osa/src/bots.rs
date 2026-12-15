@@ -31,6 +31,10 @@ pub fn migrate() {
     if !has("image") {
         db::batch("alter table chats add column image text");
     }
+    // 每个 Bot 自己选的模型（fallback.rs）：JSON，没选是 null
+    if !db::columns("bots").iter().any(|c| c == "models") {
+        db::batch("alter table bots add column models text");
+    }
     if !has("seen") {
         db::batch(
             "alter table chats add column seen integer;
@@ -56,10 +60,10 @@ fn bot_out(r: &[Value]) -> Value {
     let i = r.i(0);
     let chat = db::row("select id from chats where kind='direct' and bot_ids=?", params![ids_json(&[i])]);
     json!({"id": i, "name": r[1], "avatar": r.j(2), "instructions": r.s(3), "is_primary": r.i(4) != 0,
-           "created": r[5], "chat_id": chat.map(|c| c[0].clone()).unwrap_or(Value::Null)})
+           "created": r[5], "chat_id": chat.map(|c| c[0].clone()).unwrap_or(Value::Null), "models": crate::fallback::models_public(&r[6])})
 }
 
-const BOT_COLS: &str = "select id, name, avatar, instructions, is_primary, created from bots";
+const BOT_COLS: &str = "select id, name, avatar, instructions, is_primary, created, models from bots";
 
 pub fn list_bots() -> Vec<Value> {
     db::rows(&format!("{BOT_COLS} order by is_primary desc, id"), []).iter().map(|r| bot_out(r)).collect()
@@ -156,7 +160,7 @@ pub fn create(name: &str, avatar: &Value, instructions: &str, is_primary: bool) 
     Ok(get(bid).unwrap_or(Value::Null))
 }
 
-/// 改名字、职责、头像（没给或给 null 的不改）
+/// 改名字、职责、头像、模型（没给或给 null 的不改）
 pub fn update(bot_id: i64, fields: &Value) -> Result<Value, String> {
     if !fields["name"].is_null() && fields.get("name").is_some() {
         let nm = clip_name(&py::str_of(&fields["name"]), 40);
@@ -173,6 +177,9 @@ pub fn update(bot_id: i64, fields: &Value) -> Result<Value, String> {
     if py::truthy(&fields["avatar"]) {
         let a = clean_avatar(&fields["avatar"], bot_id)?;
         db::exec("update bots set avatar=? where id=?", params![py::dumps(&a, true), bot_id]);
+    }
+    if fields.get("models").is_some_and(|v| !v.is_null()) {
+        crate::fallback::set_bot_models(bot_id, &fields["models"])?;
     }
     crate::avatars::gc();
     Ok(get(bot_id).unwrap_or(Value::Null))

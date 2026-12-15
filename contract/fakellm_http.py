@@ -63,6 +63,8 @@ class FakeLLM:
         self.scripts: dict[str, list] = {}
         self.failures: list[int] = []
         self.failures_now: list[int] = []   # fail_now：带 x-should-retry: false，客户端不自己重试
+        self.model_failures: dict[str, list] = {}   # fail_model：按模型名报错
+        self.failed: list[tuple[str, int]] = []      # 按模型名报过的错：(模型, 状态码)
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.port = self.httpd.server_address[1]
         self.url = f"http://127.0.0.1:{self.port}/v1"
@@ -74,6 +76,8 @@ class FakeLLM:
             self.scripts.clear()
             self.failures.clear()
             self.failures_now.clear()
+            self.model_failures.clear()
+            self.failed.clear()
 
     def script(self, who: str, *replies):
         with self.lock:
@@ -87,6 +91,18 @@ class FakeLLM:
         """接下来几次请求按顺序返回这些状态码，并告诉客户端别自己重试（测任务自己的重试）。"""
         with self.lock:
             self.failures_now.extend(codes)
+
+    def fail_model(self, model: str, status: int, message: str = "Service Unavailable (fake)", code: str = "",
+                   times: int | None = None, headers: dict | None = None):
+        """请求这个模型时报错（测备用模型）：times 次以后恢复，None 是一直报到 reset。
+        headers 不给就带 x-should-retry: false（客户端不自己重试），给了就只带给的；状态码 0 是直接断开连接。"""
+        with self.lock:
+            self.model_failures.setdefault(model, []).append(
+                [status, message, code, times, {"x-should-retry": "false"} if headers is None else headers])
+
+    def models(self, role: str, name: str = "") -> list[str]:
+        """这个角色成功的请求各用的哪个模型"""
+        return [b.get("model") for b in self.bodies(role, name)]
 
     def bodies(self, role: str, name: str = "") -> list[dict]:
         with self.lock:
@@ -142,6 +158,21 @@ class FakeLLM:
                                                                "type": "server_error"}}).encode(), "application/json")
                         return
                     body = json.loads(raw)
+                    fails = fake.model_failures.get(body.get("model") or "")
+                    if fails:
+                        status, message, code, times, headers = fails[0]
+                        if times is not None:
+                            fails[0][3] -= 1
+                            if fails[0][3] <= 0:
+                                fails.pop(0)
+                        fake.failed.append((body.get("model"), status))
+                        if status == 0:
+                            self.close_connection = True
+                            self.connection.shutdown(2)
+                            return
+                        self._send(status, json.dumps({"error": {"message": message, "code": code or None, "type": "error"}},
+                                                      ensure_ascii=False).encode(), "application/json", headers)
+                        return
                     role, name = role_of(body)
                     fake.requests.append((role, name, body))
                     reply = fake._next(role, name, body)

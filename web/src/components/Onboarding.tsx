@@ -10,9 +10,10 @@ import { AvatarPicker } from './BotEditor'
 import { botPrompt } from './AvatarTools'
 import { BrandIcon } from './BrandIcon'
 import { AppIcon, howOf, Sheet, StateTag } from './Market'
-import { ListsCtx, ModelIcon, ModelPicker, ProviderBadge, ProviderForm, TestButton, useLists, useTest } from './ModelSettings'
+import { ListsCtx, ModelIcon, ModelPicker, ProviderForm, TestButton, useLists, useTest } from './ModelSettings'
 import { money, ToastHost, useToast } from './settingsKit'
 import { TemplateInstall, TemplatePicker, type TemplatePreview } from './Templates'
+import { PresetPicker } from './ProviderPicker'
 
 // 第一次打开时的引导：接上模型 → 你的 Bot → 连一个应用 → 可以开始了。
 // 走完或跳过以后不再自动弹出（记在服务端，换台设备也不弹）；设置里可以再打开
@@ -116,13 +117,7 @@ function ModelStep({ onNext }: { onNext: () => void }) {
   return <>
     <h2>{s.problem ? t('欢迎！先接上一个大模型') : t('换一个模型服务')}</h2>
     <p className="muted">{t('Bot 靠大模型思考和干活。选一个你有账号的服务，填上它的 API Key 就行，密钥加密存在你自己的服务器上。')} {t('拿不准就选 DeepSeek：便宜，中文好。')}</p>
-    <div className="preset-cards">
-      {s.presets.map(p => (
-        <button key={p.id} className="preset-card" onClick={() => pick(p)}>
-          <ProviderBadge preset={p.id} title={p.title} size={36} />
-          <span><b>{p.title}</b><span>{p.desc}</span></span>
-        </button>))}
-    </div>
+    <PresetPicker onPick={pick} onAdded={name => { setChosen(name); setMode('model') }} />
     <Foot>
       {!s.problem && <button className="btn" onClick={() => setMode('ok')}>{t('返回')}</button>}
       <span className="grow" />
