@@ -16,6 +16,7 @@ import { LinkEmbed, Linkify, textEmbeds } from './Embeds'
 import { cardFor, registerCard, taskTone, type CardProps } from '../cards'
 import { McpAppView } from './Applet'
 import { HeadStatus, names, role } from './BotStatus'
+import { ModelNote } from './ModelFallbacks'
 import type { AppView } from '../mcpapp'
 
 // 已处理的卡片收成的一行：前面一个对勾或叉
@@ -204,6 +205,7 @@ function BotMessage({ bot, m, children, showName, reply }: { bot?: Bot; m: Messa
         <Thinking text={m.meta.thinking} seconds={m.meta.thought_s} />
         <Markdown text={m.content} embeds />
         <Attachments items={m.meta.attachments} />
+        <ModelNote m={m} />
         {children}
         <ThreadLink m={m} reply={reply} />
         <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={m.content} /><ReplyBtn m={m} reply={reply} /></div>
@@ -373,6 +375,7 @@ function ResultMessage({ bot, m, goal, showName, reply }: { bot?: Bot; m: Messag
         <div className={open ? '' : 'clamp'}><Markdown text={text} embeds /></div>
         {!open && <button className="expand" onClick={() => setOpen(true)}>{t('展开全文')}</button>}
         <Attachments items={m.meta.attachments} />
+        <ModelNote m={m} />
         {(m.meta.apps as AppView[] | undefined)?.map((v, i) => <McpAppView key={i} view={v} botId={m.bot_id} />)}
         <ThreadLink m={m} reply={reply} />
         <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={text} />

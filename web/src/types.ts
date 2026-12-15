@@ -3,7 +3,10 @@ export type Avatar = { shape: string; color: string; image?: string }
 export type Bot = {
   id: number; name: string; avatar: Avatar; instructions: string
   is_primary: boolean; created: number; chat_id: number
+  // 这个 Bot 自己选的模型（没有的角色跟随设置）；gone：选的服务被删了，现在跟随设置。旧版服务没有这一项
+  models?: Partial<Record<'router' | 'worker', BotModel>>
 }
+export type BotModel = { provider: string; model: string; gone?: boolean }
 export type Chat = {
   id: number; kind: 'direct' | 'group'; title: string; bot_ids: number[]
   // pinned：置顶的时间（侧栏上面那排按它排，先置顶的在前），0 是没置顶。lead：群聊的协调者
@@ -117,7 +120,9 @@ export type ModelInfo = {
 }
 export type ModelItem = { id: string; kind: string; vision?: boolean; input?: number; output?: number }
 export type ModelList = { name: string; ok: boolean; error: string; note: string; models: string[]; items: ModelItem[]; ts: number }
-export type Role = { provider: string; model: string; thinking?: boolean; reasoning_effort?: string }
+export type Role = { provider: string; model: string; thinking?: boolean; reasoning_effort?: string; fallbacks?: { provider: string; model: string }[] }
+// 换下来正在冷却的模型（fallback.rs）：why 是 quota / rate / down / auth / missing，until 是 Unix 秒
+export type Cooling = { provider: string; model: string; why: string; reason: string; until: number; error: string }
 export type Settings = {
   providers: Provider[]
   presets: Preset[]
@@ -139,6 +144,7 @@ export type Settings = {
   model_info: Record<string, ModelInfo>   // 键是 服务/模型
   prices: { source: string; updated: number; error: string; rate: number; currency: string; models: number }
   problem: string                         // 对话或后台任务的模型没法用的原因；能用是空
+  cooling?: Cooling[]                     // 换下来正在冷却的模型；旧版服务没有这一项
   language: 'zh' | 'en'                   // 界面语言
   // 服务器锁（local_exec 为 false：网页上不能让服务器执行任意命令）和演示模式，只能在服务器的 config.yaml 里改。旧版服务没有这一项
   // exec / apps：策略表（server 的 security.rs），没写新键时按 local_exec / demo 推出来

@@ -1359,5 +1359,15 @@
   "文档服务在 {n} 秒内没有连上": "Docs didn't connect within {n} seconds",
   "云电脑正在被用着（{who}），等用完再停用或删掉": "The cloud computer is in use ({who}). Disable or remove it once that's done",
   "已连接，在 设置 → 电脑 里选“云电脑”就换过去": "Connected. Pick \"Cloud computer\" in Settings → Computer to switch to it",
-  "先在应用市场里添加「云电脑（Instabox）」": "Add \"Cloud computer (Instabox)\" from the app market first"
+  "先在应用市场里添加「云电脑（Instabox）」": "Add \"Cloud computer (Instabox)\" from the app market first",
+  "额度或余额用完了": "Out of quota or credit",
+  "请求太多，被限流了": "Rate limited",
+  "服务出故障或连不上": "Service down or unreachable",
+  "密钥无效或没有权限": "Invalid key or no permission",
+  "没有这个模型": "Model not found",
+  "请求有问题": "Bad request",
+  "模型的格式不对": "Invalid model format",
+  "{from} {why}，换成 {to} 接着做": "{from}: {why}. Switched to {to} to continue",
+  "备用模型的格式不对": "Invalid fallback model format",
+  "备用模型最多 {n} 个": "At most {n} fallback models"
 }

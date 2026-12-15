@@ -732,6 +732,7 @@ fn detail(b: &Value, me: &Value) -> String {
             if py::truthy(&av["image"]) { "（用的是一张图片）" } else { "" }
         ),
         format!("私聊：{n} 条消息，最近一条 {}", when(&last)),
+        crate::fallback::bot_text(bid),
         "职责：".into(),
         if ins.is_empty() { "（没写）".into() } else { ins.to_string() },
     ];

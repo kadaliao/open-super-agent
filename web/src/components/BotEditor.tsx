@@ -16,6 +16,7 @@ import { AvatarImageTools, botPrompt } from './AvatarTools'
 import { useBack } from '../swipe'
 import { isEnter } from '../keys'
 import PanelTabs from './PanelTabs'
+import { BotModels } from './BotModels'
 
 // 新建 Bot：从模板装（带好技能和定时任务），或者空白的：只问名字和头像，职责在第一条消息里交代
 export function NewBotDialog({ onClose }: { onClose: () => void }) {
@@ -140,6 +141,9 @@ function BotPanelInner({ bot, tasks, onClose }: { bot: Bot; tasks: any[]; onClos
           <button className="btn primary" disabled={!dirty} onClick={save}>{t('保存')}</button>
           {msg && <span className="muted small">{msg}</span>}
         </div>
+
+        <h4>{t('模型')}</h4>
+        <BotModels bot={bot} />
 
         <h4>{t('正在进行')}</h4>
         {running.length ? running.map(x => (

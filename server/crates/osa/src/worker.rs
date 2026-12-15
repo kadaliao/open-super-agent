@@ -4,7 +4,7 @@ use crate::computer::tools as ctools;
 use crate::registry::{self, Call, Out, WORKER};
 use crate::task::Task;
 use crate::tasklog::{self, Log, StepRef};
-use crate::{approvals, bots, config, dsml, i18n, memories, memory, providers, py, router, taskstore, watchdog};
+use crate::{approvals, bots, config, dsml, fallback, i18n, memories, memory, providers, py, router, taskstore, watchdog};
 use futures::future::join_all;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -49,29 +49,31 @@ pub async fn run_worker(task: Arc<Task>, goal: String, label: String) -> anyhow:
     ctools::CLAIM.scope(claim, memory::WHO.scope(who, fut)).await
 }
 
-/// 流式调用一次模型，思考和正文边收边写进任务过程。返回这一轮的 assistant 消息
+/// 流式调用一次模型（cand：用哪个，见 fallback.rs），思考和正文边收边写进任务过程。返回这一轮的 assistant 消息
 pub async fn reply(
     task: &Arc<Task>,
     log: &Log,
     role: &str,
-    client: &providers::Client,
-    model: &str,
+    cand: &fallback::Cand,
     msgs: &[Value],
     tools: Option<&[Value]>,
 ) -> anyhow::Result<Value> {
     let t0 = Instant::now();
+    let client = cand.client()?;
+    let model = cand.model.as_str();
     let mut body = json!({"model": model, "messages": msgs, "stream": true, "stream_options": {"include_usage": true}});
     if let Some(ts) = tools.filter(|t| !t.is_empty()) {
         body["tools"] = json!(ts);
     }
-    for (k, v) in config::call_kwargs(role) {
-        body[k] = v;
+    for (k, v) in &cand.kwargs {
+        body[k] = v.clone();
     }
     let rec = || memory::UsageRec {
         task_id: Some(task.id),
         bot_id: Some(task.bot_id),
         chat_id: Some(task.chat_id),
         ms: Some(t0.elapsed().as_secs_f64() * 1000.0),
+        provider: Some(cand.provider.clone()),
         ..Default::default()
     };
     let mut stream = match client.stream(body).await {
@@ -155,6 +157,7 @@ pub async fn reply(
             chat_id: Some(task.chat_id),
             ms: Some(t0.elapsed().as_secs_f64() * 1000.0),
             ttft: first.map(|f| (f - t0).as_secs_f64() * 1000.0),
+            provider: Some(cand.provider.clone()),
             ..Default::default()
         },
     );
@@ -456,13 +459,13 @@ fn new_step(task: &Task) -> tokio_util::sync::CancellationToken {
     t
 }
 
-/// 调一次模型，临时出错按 retry_waits 重试。返回 None：这一步卡住了，被 Watchdog 叫停，要从上一步重试
+/// 调一次模型，临时出错按 retry_waits 重试。返回 None：这一步卡住了，被 Watchdog 叫停，要从上一步重试。
+/// 有备用模型时先换模型（这一步用下一个模型重来，不等），换不了了再按 retry_waits 等；没有备用时和以前一样
 async fn model_step(
     task: &Arc<Task>,
     log: &Log,
-    client: &providers::Client,
-    model: &str,
-    msgs: &[Value],
+    run: &mut fallback::Run,
+    msgs: &mut [Value],
     tools: Option<&[Value]>,
 ) -> anyhow::Result<Option<Value>> {
     let waits = retry_waits();
@@ -473,12 +476,23 @@ async fn model_step(
             return Err(taskstore::Parked.into());
         }
         let token = new_step(task);
+        let cand = run.cur().clone();
         let r = tokio::select! {
-            r = reply(task, log, "worker", client, model, msgs, tools) => r,
+            r = reply(task, log, "worker", &cand, msgs, tools) => r,
             _ = token.cancelled() => return Ok(None),
         };
         match r {
-            Ok(m) => return Ok(Some(m)),
+            Ok(m) => {
+                run.ok();
+                return Ok(Some(m));
+            }
+            Err(e) if run.switch_any(&e) => {
+                tasklog::end_open(task, "error");
+                log.note(&run.switched_text(), "error");
+                fallback::note_task(task.id, run.note());
+                run.adapt(msgs);
+                task.touch();
+            }
             Err(e) if transient(&e) && tries < waits.len() => {
                 let wait = waits[tries];
                 tries += 1;
@@ -497,6 +511,7 @@ async fn model_step(
                 while py::now() < end && !token.is_cancelled() && !(task.store && taskstore::stopping()) {
                     tokio::time::sleep(std::time::Duration::from_secs_f64((end - py::now()).clamp(0.0, 0.2))).await;
                 }
+                run.after_wait();
                 task.touch();
             }
             Err(e) => return Err(e),
@@ -520,7 +535,8 @@ fn take_inbox(task: &Arc<Task>, log: &Log, msgs: &mut Vec<Value>) -> bool {
 }
 
 async fn run_inner(task: Arc<Task>, goal: &str, label: &str) -> anyhow::Result<String> {
-    let (client, model) = providers::client_for("worker")?;
+    let mut run = fallback::Run::new("worker", Some(task.bot_id));
+    run.cur().client()?; // 服务不在了：照旧在这里报错
     let use_pc = config::get_bool("computer.enabled", true);
     let pages = label.is_empty();
     let seed = if pages { task.seed.lock().take() } else { None };
@@ -580,7 +596,7 @@ async fn run_inner(task: Arc<Task>, goal: &str, label: &str) -> anyhow::Result<S
         }
         let mark = msgs.len();
         ctools::prune_images(&mut msgs, 2);
-        let Some(m) = model_step(&task, &log, &client, &model, &msgs, Some(&schemas)).await? else {
+        let Some(m) = model_step(&task, &log, &mut run, &mut msgs, Some(&schemas)).await? else {
             stalled(&task, &log, &mut msgs, mark);
             continue;
         };
@@ -644,7 +660,7 @@ async fn run_inner(task: Arc<Task>, goal: &str, label: &str) -> anyhow::Result<S
     take_inbox(&task, &log, &mut msgs);
     msgs.push(json!({"role": "user", "content": "步数用完了，请根据已有信息给出最终答案。"}));
     let m = loop {
-        match model_step(&task, &log, &client, &model, &msgs, None).await? {
+        match model_step(&task, &log, &mut run, &mut msgs, None).await? {
             Some(m) => break m,
             None => {
                 let n = msgs.len();
@@ -796,13 +812,29 @@ pub async fn run_heavy(task: Arc<Task>) -> anyhow::Result<String> {
             }
         }
     }
-    let (client, model) = providers::client_for("reviewer")?;
+    let mut run = fallback::Run::new("reviewer", None);
     let joined = ok.iter().enumerate().map(|(i, d)| format!("=== 方案 {} ===\n{d}", i + 1)).collect::<Vec<_>>().join("\n\n");
     Log::new(&task, "").note(&t!("{n} 份草稿交给审稿人汇总", n = ok.len()), "done");
-    let msgs = vec![
+    let mut msgs = vec![
         json!({"role": "system", "content": format!("你是审稿人。比较几份独立答案，找出矛盾和错误，合成一份最可靠的最终答案，保留来源链接。{}", i18n::model_hint())}),
         json!({"role": "user", "content": format!("问题：{goal}\n\n{joined}")}),
     ];
-    let m = reply(&task, &Log::new(&task, "review"), "reviewer", &client, &model, &msgs, None).await?;
+    let rlog = Log::new(&task, "review");
+    let m = loop {
+        let cand = run.cur().clone();
+        match reply(&task, &rlog, "reviewer", &cand, &msgs, None).await {
+            Ok(m) => {
+                run.ok();
+                break m;
+            }
+            Err(e) if run.switch_any(&e) => {
+                tasklog::end_open(&task, "error");
+                rlog.note(&run.switched_text(), "error");
+                fallback::note_task(task.id, run.note());
+                run.adapt(&mut msgs);
+            }
+            Err(e) => return Err(e),
+        }
+    };
     Ok(m["content"].as_str().unwrap_or("").to_string())
 }

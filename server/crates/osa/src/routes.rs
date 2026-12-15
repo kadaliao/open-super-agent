@@ -3,6 +3,7 @@ pub fn extra() -> axum::Router {
     use crate::*;
     axum::Router::new()
         .merge(settings::routes())
+        .merge(fallback::routes())
         .merge(observe::routes())
         .merge(skills::routes())
         .merge(templates::routes())

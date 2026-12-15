@@ -30,6 +30,7 @@ pub mod dm;
 pub mod docs;
 pub mod dsml;
 pub mod events;
+pub mod fallback;
 pub mod generation;
 pub mod groups;
 pub mod images;

@@ -181,6 +181,16 @@ pub struct ApiError {
     pub message: String,
     pub timeout: bool,
     pub origin: String,
+    /// 报错里的 error.code / error.type（insufficient_quota 这类），认额度用完用
+    pub code: String,
+    /// 对方说了多久以后再试（Retry-After，秒）
+    pub retry_after: Option<f64>,
+}
+
+impl ApiError {
+    pub fn new(status: Option<u16>, message: String, timeout: bool, origin: String) -> ApiError {
+        ApiError { status, message, timeout, origin, code: String::new(), retry_after: None }
+    }
 }
 
 impl std::fmt::Display for ApiError {
@@ -241,6 +251,8 @@ pub struct Client {
     pub key: String,
     pub timeout: Option<Duration>,
     pub retries: u32,
+    /// 有备用模型：额度、余额用完不自己重试，马上交给 fallback 换模型（没有备用时照旧重试）
+    pub quota_fast: bool,
 }
 
 impl Client {
@@ -252,6 +264,7 @@ impl Client {
             key: if k.is_empty() { "none".into() } else { k },
             timeout: None,
             retries: RETRIES,
+            quota_fast: false,
         })
     }
 
@@ -260,7 +273,7 @@ impl Client {
     }
 
     fn err(&self, status: Option<u16>, message: String, timeout: bool) -> ApiError {
-        ApiError { status, message, timeout, origin: origin_of(&self.base_url) }
+        ApiError::new(status, message, timeout, origin_of(&self.base_url))
     }
 
     /// 发一次请求（失败按规则重试），返回成功的响应
@@ -292,15 +305,16 @@ impl Client {
                         .or_else(|| r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<f64>().ok()));
                     let should = r.headers().get("x-should-retry").and_then(|v| v.to_str().ok()).map(|v| v == "true");
                     let text = r.text().await.unwrap_or_default();
-                    let msg = serde_json::from_str::<Value>(&text)
-                        .ok()
-                        .and_then(|v| {
-                            let e = if v["error"].is_object() { v["error"].clone() } else { v.clone() };
-                            e["message"].as_str().map(String::from)
-                        })
-                        .unwrap_or(text);
-                    let retry = should.unwrap_or(matches!(s, 408 | 409 | 429) || s >= 500);
-                    (retry, after, self.err(Some(s), msg, false))
+                    let parsed = serde_json::from_str::<Value>(&text).ok().map(|v| if v["error"].is_object() { v["error"].clone() } else { v });
+                    let msg = parsed.as_ref().and_then(|e| e["message"].as_str().map(String::from)).unwrap_or(text);
+                    let mut err = self.err(Some(s), msg, false);
+                    err.code = parsed.as_ref().map(error_code).unwrap_or_default();
+                    err.retry_after = after;
+                    let mut retry = should.unwrap_or(matches!(s, 408 | 409 | 429) || s >= 500);
+                    if self.quota_fast && crate::fallback::kind_of(&err) == crate::fallback::Kind::Quota {
+                        retry = false;
+                    }
+                    (retry, after, err)
                 }
                 Err(e) => (true, None, self.err(None, e.to_string(), e.is_timeout())),
             };
@@ -377,7 +391,9 @@ impl ChunkStream {
                         if v.get("error").is_some_and(|e| !e.is_null()) {
                             let msg = v["error"]["message"].as_str().map(String::from).unwrap_or_else(|| v["error"].to_string());
                             self.done = true;
-                            return Some(Err(ApiError { status: Some(500), message: msg, timeout: false, origin: self.origin.clone() }));
+                            let mut err = ApiError::new(Some(500), msg, false, self.origin.clone());
+                            err.code = error_code(&v["error"]);
+                            return Some(Err(err));
                         }
                         return Some(Ok(v));
                     }
@@ -388,12 +404,7 @@ impl ChunkStream {
                 Some(Ok(b)) => self.buf.extend_from_slice(&b),
                 Some(Err(e)) => {
                     self.done = true;
-                    return Some(Err(ApiError {
-                        status: None,
-                        message: e.to_string(),
-                        timeout: e.is_timeout(),
-                        origin: self.origin.clone(),
-                    }));
+                    return Some(Err(ApiError::new(None, e.to_string(), e.is_timeout(), self.origin.clone())));
                 }
                 None => {
                     self.done = true;
@@ -423,6 +434,16 @@ impl ChunkStream {
     }
 }
 
+/// 报错里的 code 和 type（有的是数字）拼成一串
+fn error_code(e: &Value) -> String {
+    let s = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    [s(&e["code"]), s(&e["type"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 fn find_event_end(b: &[u8]) -> Option<(usize, usize)> {
     for i in 0..b.len() {
         if b[i..].starts_with(b"\r\n\r\n") {
@@ -435,7 +456,7 @@ fn find_event_end(b: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-/// 某个角色的客户端和模型名
+/// 某个角色的客户端和模型名（首选的那个；要备用模型、每个 Bot 自己的模型用 fallback::Run）
 pub fn client_for(role: &str) -> anyhow::Result<(Client, String)> {
     let (p, m) = config::role(role);
     Ok((Client::for_provider(&p)?, m))
@@ -449,36 +470,44 @@ pub struct Completion {
     pub raw: Value,
 }
 
-/// 按角色调一次（不流式），记用量。extra 是 response_format 之类
+/// 按角色调一次（不流式），记用量。extra 是 response_format 之类。首选的出错时按备用模型换（fallback.rs）
 pub async fn complete_role(role: &str, msgs: &Value, response_format: Option<Value>) -> anyhow::Result<Completion> {
-    let (c, model) = client_for(role)?;
-    let mut body = json!({"model": model, "messages": msgs});
-    if let Some(rf) = response_format {
-        body["response_format"] = rf;
-    }
-    for (k, v) in config::call_kwargs(role) {
-        body[k] = v;
-    }
-    let t0 = Instant::now();
-    match c.post_json("chat/completions", &body).await {
-        Ok(v) => {
-            memory::record_usage(role, &model, v.get("usage").filter(|u| !u.is_null()), memory::UsageRec::default());
-            let msg = &v["choices"][0]["message"];
-            Ok(Completion {
-                content: msg["content"].as_str().unwrap_or("").to_string(),
-                reasoning: msg["reasoning_content"].as_str().unwrap_or("").to_string(),
-                usage: v.get("usage").cloned(),
-                raw: v.clone(),
-            })
+    let mut run = crate::fallback::Run::new(role, None);
+    let mut msgs = msgs.clone();
+    loop {
+        let cand = run.cur().clone();
+        let c = cand.client()?;
+        let mut body = json!({"model": cand.model, "messages": msgs});
+        if let Some(rf) = &response_format {
+            body["response_format"] = rf.clone();
         }
-        Err(e) => {
-            memory::record_error(
-                role,
-                &model,
-                &explain(&e, &e.origin),
-                memory::UsageRec { ms: Some(t0.elapsed().as_secs_f64() * 1000.0), ..Default::default() },
-            );
-            Err(e.into())
+        for (k, v) in &cand.kwargs {
+            body[k] = v.clone();
+        }
+        let t0 = Instant::now();
+        let rec = |ms: Option<f64>| memory::UsageRec { ms, provider: Some(cand.provider.clone()), ..Default::default() };
+        match c.post_json("chat/completions", &body).await {
+            Ok(v) => {
+                run.ok();
+                memory::record_usage(role, &cand.model, v.get("usage").filter(|u| !u.is_null()), rec(None));
+                let msg = &v["choices"][0]["message"];
+                return Ok(Completion {
+                    content: msg["content"].as_str().unwrap_or("").to_string(),
+                    reasoning: msg["reasoning_content"].as_str().unwrap_or("").to_string(),
+                    usage: v.get("usage").cloned(),
+                    raw: v.clone(),
+                });
+            }
+            Err(e) => {
+                memory::record_error(role, &cand.model, &explain(&e, &e.origin), rec(Some(t0.elapsed().as_secs_f64() * 1000.0)));
+                if run.switch(&e) {
+                    if let Some(a) = msgs.as_array_mut() {
+                        run.adapt(a);
+                    }
+                    continue;
+                }
+                return Err(e.into());
+            }
         }
     }
 }
@@ -490,6 +519,7 @@ async fn list_models(base_url: &str, key: &str) -> Result<Value, ApiError> {
         key: if key.is_empty() { "none".into() } else { key.into() },
         timeout: Some(Duration::from_secs(15)),
         retries: 0,
+        quota_fast: false,
     };
     let v = c.get_json("models").await?;
     let mut ids = Vec::new();
@@ -750,6 +780,7 @@ pub async fn test(provider_name: &str, model: &str, kind: &str, role: &str) -> R
         key: if k.is_empty() { "none".into() } else { k },
         timeout: Some(Duration::from_secs(60)),
         retries: 0,
+        quota_fast: false,
     };
     let mut t0 = Instant::now();
     let ms = |t0: Instant| t0.elapsed().as_millis() as i64;

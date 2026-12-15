@@ -6,7 +6,7 @@ use crate::dm::{self, Turn};
 use crate::registry::{self, Call, Out, PostFn, ROUTER};
 use crate::task::{Handoff, NewTask, Task};
 use crate::{
-    approvals, assets, board, botadmin, bots, catalog, config, dsml, groups, i18n, mcp_hub, media, memories, memory, providers, py,
+    approvals, assets, board, botadmin, bots, catalog, config, dsml, fallback, groups, i18n, mcp_hub, media, memories, memory, providers, py,
     routines, security, server, skills, tasklog, taskstore, worker,
 };
 use futures::future::BoxFuture;
@@ -324,121 +324,135 @@ impl Router {
         crate::computer::desk_release(&format!("chat-{}", self.bot_id)).await;
     }
 
+    /// 流式调一次模型。run 是这一轮用哪个模型（fallback.rs）：还没出字时出错、该换的换到下一个再来；
+    /// 带图片报 400 的去掉图片再试一次（整段回复收完才记成这个模型不能看图）
     async fn stream(
         &self,
         ctx: &Ctx,
-        client: &providers::Client,
-        model: &str,
+        run: &mut fallback::Run,
         msgs: &mut Vec<Value>,
         sid: &str,
         use_tools: bool,
     ) -> anyhow::Result<(String, String, Vec<(String, String, String)>)> {
         let tools = self.tools(ctx);
         let cid = ctx.chat["id"].as_i64();
-        let make = |msgs: &[Value]| {
-            let mut body = json!({"model": model, "messages": msgs, "stream": true, "stream_options": {"include_usage": true}});
+        let make = |msgs: &[Value], cand: &fallback::Cand| {
+            let mut body = json!({"model": cand.model, "messages": msgs, "stream": true, "stream_options": {"include_usage": true}});
             if use_tools {
                 body["tools"] = json!(tools);
             }
-            for (k, v) in config::call_kwargs("router") {
-                body[k] = v;
+            for (k, v) in &cand.kwargs {
+                body[k] = v.clone();
             }
             body
         };
-        let t0 = Instant::now();
-        let err_rec = |t0: Instant| memory::UsageRec { ms: Some(t0.elapsed().as_secs_f64() * 1000.0), ..Default::default() };
-        let mut blind = None;   // 去掉图片重试的：是哪个模型
-        let mut stream = match client.stream(make(msgs)).await {
-            Ok(s) => s,
-            Err(e) if e.status == Some(400) && media::strip_images(msgs) => {
-                blind = Some(config::role("router"));
-                match client.stream(make(msgs)).await {
-                    Ok(s) => s,
-                    Err(e) => {
-                        memory::record_error("router", model, &providers::explain(&e, &e.origin), err_rec(t0));
-                        return Err(e.into());
-                    }
+        let mut blind = None; // 去掉图片重试的：是哪个模型
+        'model: loop {
+            let cand = run.cur().clone();
+            let client = cand.client()?;
+            let model = cand.model.as_str();
+            let t0 = Instant::now();
+            let err_rec =
+                |t0: Instant| memory::UsageRec { ms: Some(t0.elapsed().as_secs_f64() * 1000.0), provider: Some(cand.provider.clone()), ..Default::default() };
+            let mut stream = match client.stream(make(msgs, &cand)).await {
+                Ok(s) => s,
+                Err(e) if e.status == Some(400) && blind.is_none() && media::strip_images(msgs) => {
+                    blind = Some((cand.provider.clone(), cand.model.clone()));
+                    continue 'model;
                 }
-            }
-            Err(e) => {
-                memory::record_error("router", model, &providers::explain(&e, &e.origin), err_rec(t0));
-                return Err(e.into());
-            }
-        };
-        let (mut content, mut reasoning) = (String::new(), String::new());
-        let mut calls: BTreeMap<i64, (String, String, String)> = BTreeMap::new();
-        let mut usage: Option<Value> = None;
-        let mut first: Option<Instant> = None;
-        let mut sent = 0usize;
-        loop {
-            let chunk = match stream.next().await {
-                None => break,
-                Some(Ok(c)) => c,
-                Some(Err(e)) => {
+                Err(e) => {
                     memory::record_error("router", model, &providers::explain(&e, &e.origin), err_rec(t0));
+                    if run.switch(&e) {
+                        blind = None;
+                        run.adapt(msgs);
+                        continue 'model;
+                    }
                     return Err(e.into());
                 }
             };
-            if chunk.get("usage").is_some_and(|u| !u.is_null()) {
-                usage = Some(chunk["usage"].clone());
-            }
-            let Some(d) = chunk["choices"].as_array().and_then(|c| c.first()).map(|c| c["delta"].clone()) else { continue };
-            let rc = d["reasoning_content"].as_str().unwrap_or("");
-            let dc = d["content"].as_str().unwrap_or("");
-            let tcs = d["tool_calls"].as_array().cloned().unwrap_or_default();
-            if first.is_none() && (!dc.is_empty() || !rc.is_empty() || !tcs.is_empty()) {
-                first = Some(Instant::now());
-            }
-            if !rc.is_empty() {
-                reasoning.push_str(rc);
-                self.emit(json!({"type": "stream", "sid": sid, "thinking": rc}), cid);
-            }
-            if !dc.is_empty() {
-                content.push_str(dc);
-                let n = dsml::visible(&content);
-                if n > sent {
-                    self.emit(json!({"type": "stream", "sid": sid, "delta": &content[sent..n]}), cid);
-                    sent = n;
+            let (mut content, mut reasoning) = (String::new(), String::new());
+            let mut calls: BTreeMap<i64, (String, String, String)> = BTreeMap::new();
+            let mut usage: Option<Value> = None;
+            let mut first: Option<Instant> = None;
+            let mut sent = 0usize;
+            loop {
+                let chunk = match stream.next().await {
+                    None => break,
+                    Some(Ok(c)) => c,
+                    Some(Err(e)) => {
+                        memory::record_error("router", model, &providers::explain(&e, &e.origin), err_rec(t0));
+                        // 已经出了字的照旧报错；还没出字的可以换模型
+                        if first.is_none() && run.switch(&e) {
+                            blind = None;
+                            run.adapt(msgs);
+                            continue 'model;
+                        }
+                        return Err(e.into());
+                    }
+                };
+                if chunk.get("usage").is_some_and(|u| !u.is_null()) {
+                    usage = Some(chunk["usage"].clone());
+                }
+                let Some(d) = chunk["choices"].as_array().and_then(|c| c.first()).map(|c| c["delta"].clone()) else { continue };
+                let rc = d["reasoning_content"].as_str().unwrap_or("");
+                let dc = d["content"].as_str().unwrap_or("");
+                let tcs = d["tool_calls"].as_array().cloned().unwrap_or_default();
+                if first.is_none() && (!dc.is_empty() || !rc.is_empty() || !tcs.is_empty()) {
+                    first = Some(Instant::now());
+                }
+                if !rc.is_empty() {
+                    reasoning.push_str(rc);
+                    self.emit(json!({"type": "stream", "sid": sid, "thinking": rc}), cid);
+                }
+                if !dc.is_empty() {
+                    content.push_str(dc);
+                    let n = dsml::visible(&content);
+                    if n > sent {
+                        self.emit(json!({"type": "stream", "sid": sid, "delta": &content[sent..n]}), cid);
+                        sent = n;
+                    }
+                }
+                for tc in tcs {
+                    let c = calls.entry(tc["index"].as_i64().unwrap_or(0)).or_default();
+                    if let Some(id) = tc["id"].as_str().filter(|s| !s.is_empty()) {
+                        c.0 = id.to_string();
+                    }
+                    if tc["function"].is_object() {
+                        c.1.push_str(tc["function"]["name"].as_str().unwrap_or(""));
+                        c.2.push_str(tc["function"]["arguments"].as_str().unwrap_or(""));
+                    }
                 }
             }
-            for tc in tcs {
-                let c = calls.entry(tc["index"].as_i64().unwrap_or(0)).or_default();
-                if let Some(id) = tc["id"].as_str().filter(|s| !s.is_empty()) {
-                    c.0 = id.to_string();
-                }
-                if tc["function"].is_object() {
-                    c.1.push_str(tc["function"]["name"].as_str().unwrap_or(""));
-                    c.2.push_str(tc["function"]["arguments"].as_str().unwrap_or(""));
-                }
+            run.ok();
+            // 去掉图片后整段回复都收完了，才算这个模型不收图片。400 也可能是别的原因，而记下来以后不会自己恢复，要重新点“测试”
+            if let Some((p, m)) = blind {
+                media::remember_test(&p, &m, "no");
             }
+            memory::record_usage(
+                "router",
+                model,
+                usage.as_ref(),
+                memory::UsageRec {
+                    ms: Some(t0.elapsed().as_secs_f64() * 1000.0),
+                    ttft: first.map(|f| (f - t0).as_secs_f64() * 1000.0),
+                    provider: Some(cand.provider.clone()),
+                    ..Default::default()
+                },
+            );
+            let (content, leaked) = dsml::split(&content);
+            if content.len() > sent {
+                self.emit(json!({"type": "stream", "sid": sid, "delta": &content[sent..]}), cid);
+            }
+            let calls: Vec<(String, String, String)> = calls.into_values().collect();
+            let out = if !calls.is_empty() {
+                calls
+            } else if use_tools {
+                leaked.into_iter().map(|l| (l.id, l.name, l.args)).collect()
+            } else {
+                vec![]
+            };
+            return Ok((content, reasoning, out));
         }
-        // 去掉图片后整段回复都收完了，才算这个模型不收图片。400 也可能是别的原因，而记下来以后不会自己恢复，要重新点“测试”
-        if let Some((p, m)) = blind {
-            media::remember_test(&p, &m, "no");
-        }
-        memory::record_usage(
-            "router",
-            model,
-            usage.as_ref(),
-            memory::UsageRec {
-                ms: Some(t0.elapsed().as_secs_f64() * 1000.0),
-                ttft: first.map(|f| (f - t0).as_secs_f64() * 1000.0),
-                ..Default::default()
-            },
-        );
-        let (content, leaked) = dsml::split(&content);
-        if content.len() > sent {
-            self.emit(json!({"type": "stream", "sid": sid, "delta": &content[sent..]}), cid);
-        }
-        let calls: Vec<(String, String, String)> = calls.into_values().collect();
-        let out = if !calls.is_empty() {
-            calls
-        } else if use_tools {
-            leaked.into_iter().map(|l| (l.id, l.name, l.args)).collect()
-        } else {
-            vec![]
-        };
-        Ok((content, reasoning, out))
     }
 
     pub fn tools(&self, ctx: &Ctx) -> Vec<Value> {
@@ -532,7 +546,8 @@ impl Router {
     }
 
     async fn think(self: &Arc<Self>, ctx: &mut Ctx) -> anyhow::Result<String> {
-        let (client, model) = providers::client_for("router")?;
+        let mut run = fallback::Run::new("router", Some(self.bot_id));
+        run.cur().client()?; // 服务不在了：照旧在这里报错
         let b = self.bot();
         let cid = ctx.chat["id"].as_i64().unwrap_or(0);
         let last = crate::db::scalar(
@@ -547,7 +562,7 @@ impl Router {
         if let Some(started) = &ctx.turn.started {
             started();
         }
-        let see = media::can_see("", "");
+        let see = media::can_see(&run.cur().provider, &run.cur().model);
         let ins = b["instructions"].as_str().unwrap_or("");
         let primary = bots::primary_name();
         let bot_rule = if b["is_primary"] == true {
@@ -596,7 +611,7 @@ impl Router {
         self.emit(json!({"type": "stream_start", "sid": sid}), Some(cid));
         let body = async {
             for _ in 0..10 {
-                let (content, r, calls) = self.stream(ctx, &client, &model, &mut msgs, &sid, true).await?;
+                let (content, r, calls) = self.stream(ctx, &mut run, &mut msgs, &sid, true).await?;
                 reasoning = r.clone();
                 shown.push_str(&content);
                 thinking.push_str(&r);
@@ -637,7 +652,7 @@ impl Router {
             }
             if shown.trim().is_empty() {
                 msgs.push(json!({"role": "user", "content": "（系统：这一轮能调用工具的次数用完了。现在不要再调用任何工具，直接用文字告诉用户做到哪一步了；没做完的，告诉用户下一条消息里你会派任务接着做。）"}));
-                let (content, r, _) = self.stream(ctx, &client, &model, &mut msgs, &sid, false).await?;
+                let (content, r, _) = self.stream(ctx, &mut run, &mut msgs, &sid, false).await?;
                 shown = content;
                 thinking.push_str(&r);
                 reasoning = r;
@@ -649,6 +664,9 @@ impl Router {
         body?;
         let shown = shown.trim().to_string();
         let mut meta = json!({"reasoning": reasoning, "thinking": thinking, "thought_s": py::round_n(py::now() - started, 1), "sid": sid, "tasks": ctx.turn_tasks});
+        if let Some(n) = run.note() {
+            meta["switched"] = n; // 这一轮换过模型：回复下面一句小字
+        }
         let files = ctx.files.lock().clone();
         if !files.is_empty() {
             meta["attachments"] = json!(files);
@@ -1212,6 +1230,9 @@ impl Router {
         }
         memory::update_meta(task.id, &json!({"status": status, "elapsed": elapsed, "steps": steps}));
         let mut meta = json!({"kind": "result", "task_id": task.id, "status": status, "elapsed": py::round0(py::now() - started), "round": task.round});
+        if let Some(n) = crate::fallback::take_task_note(task.id) {
+            meta["switched"] = n; // 任务换过模型
+        }
         let files = task.files.lock().clone();
         if !files.is_empty() {
             meta["attachments"] = json!(files);
