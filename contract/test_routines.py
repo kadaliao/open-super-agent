@@ -105,6 +105,83 @@ def test_github_ping_and_signature(srv, fake):
     assert _runs(srv, r["id"])[0]["status"] == "ignored"
 
 
+def test_webhook_signature_kinds(srv, fake):
+    """通用 Webhook 选了验证方式：GitLab、Stripe、Linear、Sentry、通用 HMAC、Bearer。签名不对 401；时间戳差 5 分钟以上 401；
+    同一个投递编号只处理一次；没填密钥的（老数据）照旧"""
+    import hashlib, hmac, json
+    b = srv.make_bot("Signed")
+    bad = srv.http.post(f"/api/bots/{b['id']}/routines", json={"name": "x", "prompt": "y", "trigger": {
+        "kind": "event", "source": "webhook", "params": {"verify": "stripe"}}})
+    assert bad.status_code == 400 and bad.json()["detail"] == "选了验证签名，要填密钥"
+
+    def make(kind, secret):
+        r = srv.post(f"/api/bots/{b['id']}/routines", {"name": f"签名 {kind}", "prompt": "处理", "trigger": {
+            "kind": "event", "source": "webhook", "include": ["不会命中"], "params": {"verify": kind, "secret": secret}}})
+        assert r["trigger"]["params"]["secret"].startswith("vault:event_") and r["trigger"]["params"]["verify"] == kind
+        return r, f"/hooks/{r['trigger']['key']}"
+
+    def hx(secret, data: bytes) -> str:
+        return hmac.new(secret.encode(), data, hashlib.sha256).hexdigest()
+
+    now = int(time.time())
+    passed = {"ok": True, "accepted": False, "stage": "rule", "reason": "没有命中关键词"}   # 验过了，才轮到关键词
+    cases = {
+        "gitlab": lambda body, ts, did, ok: {"x-gitlab-token": "gl-tok" if ok else "nope", "x-gitlab-event-uuid": did},
+        "stripe": lambda body, ts, did, ok: {"stripe-signature": f"t={ts},v1={hx('whsec_s' if ok else 'x', f'{ts}.'.encode() + body)}"},
+        "linear": lambda body, ts, did, ok: {"linear-signature": hx("lin" if ok else "x", body), "linear-delivery": did},
+        "sentry": lambda body, ts, did, ok: {"sentry-hook-signature": hx("sen" if ok else "x", body), "sentry-hook-timestamp": str(ts),
+                                             "request-id": did},
+        "hmac": lambda body, ts, did, ok: {"x-osa-signature-256": f"t={ts},v1={hx('gen' if ok else 'x', f'{ts}.'.encode() + body)}",
+                                           "x-osa-delivery": did},
+        "bearer": lambda body, ts, did, ok: {"authorization": f"Bearer {'tok' if ok else 'bad'}", "x-delivery-id": did},
+    }
+    secrets = {"gitlab": "gl-tok", "stripe": "whsec_s", "linear": "lin", "sentry": "sen", "hmac": "gen", "bearer": "tok"}
+    for kind, hdr in cases.items():
+        r, hook = make(kind, secrets[kind])
+        did = f"{kind}-1"
+
+        def post(ts=now, ok=True, d=did):
+            payload = {"id": f"evt_{d}", "title": "hello", "webhookTimestamp": ts * 1000}
+            body = json.dumps(payload).encode()
+            return srv.http.post(hook, content=body, headers={"content-type": "application/json", **hdr(body, ts, d, ok)})
+
+        assert post(ok=False).status_code == 401, kind
+        assert srv.http.post(hook, json={"title": "没签名"}).status_code == 401, kind
+        got = post()
+        assert got.status_code == 200 and got.json() == passed, (kind, got.text)
+        dup = post()
+        assert dup.status_code == 200 and dup.json()["accepted"] is False and "已经处理过了" in dup.json()["reason"], (kind, dup.text)
+        assert post(d=f"{kind}-2").json() == passed, kind
+        if kind in ("stripe", "linear", "sentry", "hmac"):   # 带时间戳的：差 5 分钟以上拒掉
+            old = post(ts=now - 400, d=f"{kind}-3")
+            assert old.status_code == 401, (kind, old.text)
+        runs = _runs(srv, r["id"])
+        assert runs[0]["status"] in ("failed", "filtered") and any(x["status"] == "ignored" for x in runs), kind
+    # 通用 HMAC 也认直接签正文的 sha256=hex
+    r, hook = make("hmac", "gen2")
+    body = json.dumps({"title": "hi"}).encode()
+    ok = srv.http.post(hook, content=body, headers={"x-signature-256": "sha256=" + hx("gen2", body)})
+    assert ok.json() == passed
+    # 老数据：没选验证方式的照旧不验
+    r = srv.post(f"/api/bots/{b['id']}/routines", {"name": "老的", "prompt": "处理", "trigger": {
+        "kind": "event", "source": "webhook", "include": ["不会命中"]}})
+    assert r["trigger"]["params"] == {"verify": "", "secret": ""}
+    assert srv.http.post(f"/hooks/{r['trigger']['key']}", json={"title": "x"}).json() == passed
+
+
+def test_github_dedupes_signed_deliveries(srv, fake):
+    import hashlib, hmac, json
+    b = srv.make_bot("OctoDup")
+    r = srv.post(f"/api/bots/{b['id']}/routines", {"name": "GH2", "prompt": "处理", "trigger": {"kind": "event", "source": "github",
+                                                                                          "params": {"secret": "s3"}}})
+    hook = f"/hooks/{r['trigger']['key']}"
+    body = json.dumps({"zen": "x", "hook_id": 8}).encode()
+    hs = {"x-github-event": "ping", "x-github-delivery": "d-1", "content-type": "application/json",
+          "x-hub-signature-256": "sha256=" + hmac.new(b"s3", body, hashlib.sha256).hexdigest()}
+    assert "地址配好了" in srv.http.post(hook, content=body, headers=hs).json()["reason"]
+    assert "已经处理过了" in srv.http.post(hook, content=body, headers=hs).json()["reason"]
+
+
 def test_event_sources_listing(srv):
     cat = srv.get("/api/event-sources")
     ids = [s["id"] for s in cat]

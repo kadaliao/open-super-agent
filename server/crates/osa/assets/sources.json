@@ -4,7 +4,51 @@
   "title": "收到 Webhook",
   "description": "任何能发 webhook 的服务（表单、监控报警、支付通知、快捷指令……）往这个地址 POST，Bot 就处理一次。",
   "mode": "push",
-  "fields": [],
+  "fields": [
+   {
+    "key": "verify",
+    "label": "验证签名",
+    "type": "select",
+    "default": "",
+    "options": [
+     {
+      "value": "",
+      "label": "不验证（地址本身就是密钥）"
+     },
+     {
+      "value": "hmac",
+      "label": "通用 HMAC-SHA256 签名"
+     },
+     {
+      "value": "bearer",
+      "label": "Bearer 令牌"
+     },
+     {
+      "value": "gitlab",
+      "label": "GitLab"
+     },
+     {
+      "value": "stripe",
+      "label": "Stripe"
+     },
+     {
+      "value": "linear",
+      "label": "Linear"
+     },
+     {
+      "value": "sentry",
+      "label": "Sentry"
+     }
+    ],
+    "help": "对方能签名的话选上，再把它给的密钥填到下面：签名不对、时间超过 5 分钟、重复发来的都不处理"
+   },
+   {
+    "key": "secret",
+    "label": "密钥",
+    "type": "secret",
+    "help": "GitLab 填 Secret token；Stripe 填以 whsec_ 开头的签名密钥；Linear、Sentry 填 webhook 的签名密钥（Sentry 是 Client Secret）；通用 HMAC 填双方约定的密钥；Bearer 填令牌本身"
+   }
+  ],
   "category": "通用",
   "icon": "🪝",
   "on": "",

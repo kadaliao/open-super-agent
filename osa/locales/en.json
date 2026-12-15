@@ -1388,5 +1388,13 @@
   "没有这条通知": "No such webhook",
   "这是一条测试通知": "This is a test notification",
   "没有这条投递记录": "No such delivery",
+  "选了验证签名，要填密钥": "A secret is required when signature checking is on",
+  "验证签名": "Check signature",
+  "不验证（地址本身就是密钥）": "Don't check (the address itself is the secret)",
+  "通用 HMAC-SHA256 签名": "Generic HMAC-SHA256 signature",
+  "Bearer 令牌": "Bearer token",
+  "对方能签名的话选上，再把它给的密钥填到下面：签名不对、时间超过 5 分钟、重复发来的都不处理": "If the sender can sign requests, pick it and enter its secret below: requests with a wrong signature, a timestamp more than 5 minutes off, or a repeated delivery are ignored",
+  "密钥": "Secret",
+  "GitLab 填 Secret token；Stripe 填以 whsec_ 开头的签名密钥；Linear、Sentry 填 webhook 的签名密钥（Sentry 是 Client Secret）；通用 HMAC 填双方约定的密钥；Bearer 填令牌本身": "GitLab: the Secret token. Stripe: the signing secret starting with whsec_. Linear, Sentry: the webhook signing secret (for Sentry, the Client Secret). Generic HMAC: the secret you agreed on. Bearer: the token itself",
   "本机解析不了 {host}。socks5:// 是在本机解析域名，改成 socks5h:// 就交给代理解析": "This machine can't resolve {host}. socks5:// resolves names locally; use socks5h:// to let the proxy resolve them"
 }
