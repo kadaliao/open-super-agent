@@ -127,7 +127,7 @@ const KINDS: Record<ChannelKind, Kind> = {
       tn('把它回复里的 token（像 {example}）贴到下面，点连接', { example: <code>123456789:AAH…</code> }),
       t('连上后会给你一个配对码，在 Telegram 里发给你的机器人就能用了'),
     ],
-    note: t('服务器在国内的话，要设置 HTTPS_PROXY 才连得上 Telegram。'),
+    note: t('服务器在国内的话，要在 设置 → 网络代理 里设好代理才连得上 Telegram。'),
     pairHint: t('还差一步：在 Telegram 里打开这个机器人，把配对码发给它。'), open: t('在 Telegram 里打开（自动带上配对码）'),
   },
   feishu: {
@@ -187,7 +187,7 @@ const KINDS: Record<ChannelKind, Kind> = {
       t('连上后点“把机器人加到你的服务器”，选一个你自己的服务器（没有就先建一个）。Discord 只让同一个服务器里的人私信机器人'),
       t('点“打开机器人”，给它发私信，把配对码发过去'),
     ],
-    note: t('服务器在国内的话，要设置 HTTPS_PROXY 才连得上 Discord。'),
+    note: t('服务器在国内的话，要在 设置 → 网络代理 里设好代理才连得上 Discord。'),
     pairHint: t('还差两步：先把机器人加到你自己的服务器，再私信它配对码。'),
     setup: t('① 把机器人加到你的服务器'), open: t('② 打开机器人，发私信'),
   },

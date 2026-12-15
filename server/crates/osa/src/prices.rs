@@ -91,7 +91,7 @@ fn compact(raw: &Value) -> Value {
 
 pub async fn refresh() -> Value {
     let r: Result<Value, String> = async {
-        let c = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
+        let c = crate::netproxy::client(|b| b.timeout(std::time::Duration::from_secs(60)));
         let r = c.get(source()).send().await.map_err(|e| format!("ConnectError: {}", py::head(&e.to_string(), 160)))?;
         if !r.status().is_success() {
             return Err(format!("HTTPStatusError: {}", r.status()));

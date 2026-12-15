@@ -257,19 +257,17 @@ fn landing(url: &str) -> Value {
 }
 
 fn client() -> reqwest::Client {
-    static C: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    static C: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
         let mut h = reqwest::header::HeaderMap::new();
         h.insert("user-agent", "Mozilla/5.0 (compatible; OpenSuperAgent/1.0; link preview)".parse().unwrap());
         h.insert("accept", "text/html,application/xhtml+xml".parse().unwrap());
         h.insert("accept-language", "zh-CN,zh;q=0.9,en;q=0.8".parse().unwrap());
-        reqwest::Client::builder()
-            .default_headers(h)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(TIMEOUT))
-            .build()
-            .unwrap()
+        crate::netproxy::Shared::new(move || {
+            let h = h.clone();
+            crate::netproxy::guarded(true, |b| b.default_headers(h).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(TIMEOUT)))
+        })
     });
-    C.clone()
+    C.get()
 }
 
 async fn oembed(url: &str) -> Option<Value> {

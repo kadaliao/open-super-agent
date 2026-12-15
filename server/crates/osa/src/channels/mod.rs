@@ -187,16 +187,22 @@ fn make(kind: &str, r: &Value) -> Arc<dyn Platform> {
     }
 }
 
-/// 聊天软件用的 HTTP 客户端：HTTPS_PROXY 有的话走它（NO_PROXY 照样认）
+/// 聊天软件用的 HTTP 客户端：按网络代理的设置走（跟随系统时认 HTTPS_PROXY、NO_PROXY），见 netproxy.rs
 pub fn http(timeout: u64) -> reqwest::Client {
-    let mut b = reqwest::Client::builder().timeout(std::time::Duration::from_secs(timeout));
-    for k in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
-        if let Some(p) = std::env::var(k).ok().filter(|v| !v.is_empty()).and_then(|v| reqwest::Proxy::https(&v).ok()) {
-            b = b.proxy(p.no_proxy(reqwest::NoProxy::from_env()));
-            break;
-        }
+    crate::netproxy::client(|b| b.timeout(std::time::Duration::from_secs(timeout)))
+}
+
+/// 连接里长期拿着的客户端：代理设置变了，下次取时换一个
+#[derive(Clone)]
+pub struct Http(std::sync::Arc<crate::netproxy::Shared>);
+
+impl Http {
+    pub fn new(timeout: u64) -> Http {
+        Http(std::sync::Arc::new(crate::netproxy::Shared::new(move || http(timeout))))
     }
-    b.build().unwrap_or_default()
+    pub fn c(&self) -> reqwest::Client {
+        self.0.get()
+    }
 }
 
 /// httpx 异常的类名（报给用户看的“连不上 Telegram（ConnectError）”）

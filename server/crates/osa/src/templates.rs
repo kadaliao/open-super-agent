@@ -466,11 +466,7 @@ pub fn raw_url(url: &str) -> Result<String, String> {
 
 pub async fn fetch(url: &str) -> Result<Value, String> {
     let src = raw_url(url)?;
-    let c = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::limited(20))
-        .build()
-        .unwrap_or_default();
+    let c = crate::netproxy::client(|b| b.timeout(std::time::Duration::from_secs(15)).redirect(reqwest::redirect::Policy::limited(20)));
     let r = c.get(&src).send().await.map_err(|e| {
         let kind = if e.is_timeout() {
             "ReadTimeout"

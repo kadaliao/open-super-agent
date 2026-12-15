@@ -41,6 +41,7 @@ pub mod mcpapps;
 pub mod media;
 pub mod memories;
 pub mod memory;
+pub mod netproxy;
 pub mod observe;
 pub mod outputs;
 pub mod prices;

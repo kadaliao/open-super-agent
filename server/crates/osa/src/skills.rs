@@ -704,12 +704,9 @@ pub fn github_dir(url: &str) -> Option<(String, String, String, String)> {
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::limited(20))
-        .user_agent("python-httpx/0.28.1")
-        .build()
-        .unwrap_or_default()
+    crate::netproxy::client(|b| {
+        b.timeout(std::time::Duration::from_secs(15)).redirect(reqwest::redirect::Policy::limited(20)).user_agent("python-httpx/0.28.1")
+    })
 }
 
 fn http_err(e: &reqwest::Error) -> String {

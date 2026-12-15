@@ -573,6 +573,7 @@ pub async fn startup() {
     bots::ensure_default();
     tasklog::startup();
     settings::apply();
+    crate::netproxy::init(); // 聊天软件、应用连出去之前先定好走不走代理
     crate::builtin::load(); // 内置的事件来源要先登记好，导入旧版触发器时要用
     if let Some(p) = bots::primary() {
         routines::import_legacy(p["id"].as_i64().unwrap_or(0));

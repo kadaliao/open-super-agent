@@ -9,7 +9,7 @@
 //! - 只处理私信（没有 guild_id）。peer 是私信频道的 id，回复就发到这个频道。
 //! - 确认卡片是 embed + 按钮（custom_id=ap:<确认请求 id>:<动作>）。点按钮收到 INTERACTION_CREATE，3 秒内回一条只有自己看得见的提示，
 //!   卡片之后用 PATCH 改成结果。
-//! - 服务器在国内连不上 Discord，要设置 HTTPS_PROXY（HTTP 和 Gateway 连接都走它）。
+//! - 服务器在国内连不上 Discord，在 设置 → 网络代理 里设代理（HTTP 和 Gateway 连接都走它，见 netproxy.rs）。
 
 use super::{Card, Chan, Platform, err_name, fmt};
 use crate::i18n::Later;
@@ -119,7 +119,7 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
                 });
             }
             let n = e.downcast_ref::<reqwest::Error>().map(err_name).unwrap_or("HTTPError");
-            return Err(t!("连不上 Discord（{error}）。服务器在国内的话，要给 open-super-agent 设置 HTTPS_PROXY", error = n));
+            return Err(t!("连不上 Discord（{error}）。服务器在国内的话，到 设置 → 网络代理 里设好代理", error = n));
         }
     };
     let name = [&me["username"], &app["name"]].into_iter().find(|v| py::truthy(v)).map(py::str_of).unwrap_or_else(|| t!("Discord 机器人"));
@@ -131,7 +131,7 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
 
 #[derive(Clone)]
 pub struct Discord {
-    http: reqwest::Client,
+    http: super::Http,
     session: Arc<Mutex<(String, String, Value)>>,
     acked: Arc<AtomicBool>,
 }
@@ -139,19 +139,19 @@ pub struct Discord {
 impl Discord {
     pub fn new() -> Discord {
         Discord {
-            http: super::http(30),
+            http: super::Http::new(30),
             session: Arc::new(Mutex::new((String::new(), String::new(), Value::Null))),
             acked: Arc::new(AtomicBool::new(true)),
         }
     }
 
     async fn call(&self, ch: &Chan, method: reqwest::Method, path: &str, body: Option<&Value>) -> anyhow::Result<Value> {
-        call(&self.http, &ch.secret, method, path, body).await
+        call(&self.http.c(), &ch.secret, method, path, body).await
     }
 
     /// 一次连接；断开时返回关闭码（0 是没有）
     async fn session_loop(&self, ch: &Arc<Chan>, url: &str) -> anyhow::Result<u16> {
-        let (ws, _) = tokio_tungstenite::connect_async(url).await?;
+        let (ws, _) = crate::netproxy::ws_connect(url, None).await?;
         let (sink, mut stream) = ws.split();
         let sink = Arc::new(tokio::sync::Mutex::new(sink));
         let hello = tokio::time::timeout(Duration::from_secs(30), stream.next()).await.map_err(|_| anyhow::anyhow!("TimeoutError"))?;
@@ -397,7 +397,7 @@ impl Platform for Discord {
                         ch.set_state(
                             "error",
                             Some(Later::new(
-                                "连不上 Discord（{error}），稍后自动重试。服务器在国内的话，要设置 HTTPS_PROXY",
+                                "连不上 Discord（{error}），稍后自动重试。服务器在国内的话，到 设置 → 网络代理 里设好代理",
                                 &[("error", json!(n))],
                             )),
                         );
@@ -410,7 +410,7 @@ impl Platform for Discord {
     }
 
     async fn download(&self, _ch: &Arc<Chan>, url: &Value) -> anyhow::Result<(Vec<u8>, String)> {
-        let r = self.http.get(py::str_of(url)).timeout(Duration::from_secs(120)).send().await?.error_for_status()?;
+        let r = self.http.c().get(py::str_of(url)).timeout(Duration::from_secs(120)).send().await?.error_for_status()?;
         Ok((r.bytes().await?.to_vec(), String::new()))
     }
 

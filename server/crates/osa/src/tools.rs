@@ -136,11 +136,16 @@ pub async fn blocked(url: &str) -> Option<String> {
     if config::get_bool("tools.fetch_private", false) {
         return None;
     }
-    if private_host(url).await {
-        let h = u.and_then(|u| u.host_str().map(|h| h.trim_matches(['[', ']']).to_string())).unwrap_or_default();
-        return Some(format!("没抓取：{h} 是本机或内网地址。要抓内网页面，在 config.yaml 里设 tools.fetch_private: true"));
+    // 走代理时域名由代理解析：先在本机解析、看是不是内网；本机解析不了的不放行（见 netproxy.rs）
+    match crate::netproxy::check_url(url).await {
+        Err(crate::netproxy::Blocked::Private(h)) => {
+            Some(format!("没抓取：{h} 是本机或内网地址。要抓内网页面，在 config.yaml 里设 tools.fetch_private: true"))
+        }
+        Err(crate::netproxy::Blocked::Unresolved(h)) => {
+            Some(format!("没抓取：这台机器解析不了 {h}，走代理时没法确认它不是内网地址"))
+        }
+        Ok(()) => None,
     }
-    None
 }
 
 pub async fn web_search(query: &str, days: &Value) -> String {
@@ -169,8 +174,7 @@ pub async fn fetch_url(url: &str, browser: bool) -> String {
 
 /// 自己下载网页、去掉标签（配方里的 direct）。跳转自己跟：每一跳都要检查
 pub async fn direct_fetch(url: &str) -> String {
-    let c =
-        reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default();
+    let c = crate::netproxy::guarded(true, |b| b.timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()));
     let mut url = url.to_string();
     let mut body = None;
     for _ in 0..=MAX_REDIRECTS {

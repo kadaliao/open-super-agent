@@ -360,6 +360,7 @@ fn transport(name: &str, a: &Value) -> Result<Transport, String> {
         return Ok(if kind == "sse" { Transport::Sse { url, headers, auth } } else { Transport::Http { url, headers, auth } });
     }
     let mut env: HashMap<String, String> = std::env::vars().filter(|(k, _)| k != "OSA_PASSWORD").collect();
+    crate::netproxy::child_env(&mut env); // 网络代理（npx、uvx 下载也走它）；应用里自己填了的在下一行覆盖
     env.extend(env_of(a)?);
     let mut missing = vec![];
     let args: Vec<String> = a["args"]

@@ -116,7 +116,7 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
 
 #[derive(Clone)]
 pub struct DingTalk {
-    http: reqwest::Client,
+    http: super::Http,
     app_key: String,
     token: Arc<Mutex<(String, f64)>>,
     seen: Arc<Mutex<VecDeque<String>>>,
@@ -128,7 +128,7 @@ impl DingTalk {
     pub fn new(r: &Value) -> DingTalk {
         let k = py::str_of(&r["config"]["app_key"]);
         DingTalk {
-            http: super::http(30),
+            http: super::Http::new(30),
             robot_code: Arc::new(Mutex::new(k.clone())),
             app_key: k,
             token: Arc::new(Mutex::new((String::new(), 0.0))),
@@ -142,16 +142,16 @@ impl DingTalk {
         if !t.is_empty() && exp >= py::now() + 300.0 {
             return Ok(t);
         }
-        let (t, ttl) = token(&self.http, &self.app_key, &ch.secret).await?;
+        let (t, ttl) = token(&self.http.c(), &self.app_key, &ch.secret).await?;
         *self.token.lock() = (t.clone(), py::now() + ttl as f64);
         Ok(t)
     }
 
     async fn api(&self, ch: &Chan, path: &str, body: &Value) -> anyhow::Result<Value> {
-        match post(&self.http, path, body, &self.token(ch).await?).await {
+        match post(&self.http.c(), path, body, &self.token(ch).await?).await {
             Err(e) if e.downcast_ref::<DingError>().is_some_and(|d| d.status == 401) => {
                 self.token.lock().0.clear();
-                post(&self.http, path, body, &self.token(ch).await?).await
+                post(&self.http.c(), path, body, &self.token(ch).await?).await
             }
             r => r,
         }
@@ -159,7 +159,7 @@ impl DingTalk {
 
     async fn session(&self, ch: &Arc<Chan>) -> anyhow::Result<()> {
         let d = post(
-            &self.http,
+            &self.http.c(),
             "/v1.0/gateway/connections/open",
             &json!({
             "clientId": self.app_key, "clientSecret": ch.secret,
@@ -169,7 +169,7 @@ impl DingTalk {
         .await?;
         let endpoint = d["endpoint"].as_str().ok_or_else(|| anyhow::anyhow!("KeyError"))?;
         let ticket: String = url::form_urlencoded::byte_serialize(d["ticket"].as_str().unwrap_or("").as_bytes()).collect();
-        let (ws, _) = tokio_tungstenite::connect_async(format!("{endpoint}?ticket={ticket}")).await?;
+        let (ws, _) = crate::netproxy::ws_connect(format!("{endpoint}?ticket={ticket}"), None).await?;
         ch.set_state("connected", None);
         let (sink, mut stream) = ws.split();
         let sink = Arc::new(tokio::sync::Mutex::new(sink));
@@ -296,7 +296,7 @@ impl DingTalk {
         let (url, exp) = self.webhooks.lock().get(peer).cloned().unwrap_or_default();
         if !url.is_empty() && exp > py::now() + 30.0 {
             if let Ok(r) =
-                self.http.post(&url).json(&json!({"msgtype": "markdown", "markdown": {"title": title, "text": text}})).send().await
+                self.http.c().post(&url).json(&json!({"msgtype": "markdown", "markdown": {"title": title, "text": text}})).send().await
                 && r.status().as_u16() == 200
                 && r.json::<Value>().await.is_ok_and(|d| d["errcode"].as_i64().unwrap_or(0) == 0)
             {
@@ -379,7 +379,7 @@ impl Platform for DingTalk {
                 anyhow::bail!(t!("钉钉不让下载（{error}）", error = msg));
             }
         };
-        let r = self.http.get(py::str_of(&d["downloadUrl"])).timeout(Duration::from_secs(120)).send().await?.error_for_status()?;
+        let r = self.http.c().get(py::str_of(&d["downloadUrl"])).timeout(Duration::from_secs(120)).send().await?.error_for_status()?;
         Ok((r.bytes().await?.to_vec(), String::new()))
     }
 

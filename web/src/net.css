@@ -1,0 +1,23 @@
+/* 设置 → 网络代理（ProxySettings.tsx） */
+.np-modes { display: flex; flex-direction: column; gap: 6px; }
+.np-mode { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); cursor: pointer; }
+.np-mode.on { border-color: var(--fg3); box-shadow: 0 0 0 1px var(--fg3); }
+.np-mode input { margin-top: 3px; }
+.np-mode > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-form { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 4px; }
+.np-form input, .np-form textarea { width: 100%; box-sizing: border-box; }
+.np-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.np-actions { flex-wrap: wrap; margin-top: 14px; }
+.np-results { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.np-result { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-3); padding: 8px 10px; border-radius: var(--r-md); background: var(--bg2); }
+.np-result > svg { flex: none; align-self: center; }
+.np-result.ok > svg { color: var(--good); } .np-result.bad > svg { color: var(--bad); }
+.np-result b { flex: none; }
+.np-result .muted { min-width: 0; overflow-wrap: anywhere; }
+.np-found { margin-top: 12px; }
+.np-found .kv code { font-size: var(--fs-2); }
+
+
+@media (max-width: 640px) {
+  .np-pair { grid-template-columns: 1fr; }
+}

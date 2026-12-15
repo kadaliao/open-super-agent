@@ -91,8 +91,8 @@ fn filename(disposition: &str) -> String {
 }
 
 type Sink =
-    futures::stream::SplitSink<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, Message>;
-type Stream = futures::stream::SplitStream<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>>;
+    futures::stream::SplitSink<crate::netproxy::WsStream, Message>;
+type Stream = futures::stream::SplitStream<crate::netproxy::WsStream>;
 
 async fn subscribe(sink: &mut Sink, stream: &mut Stream, bot_id: &str, secret: &str, timeout: f64) -> anyhow::Result<()> {
     let rid = req_id("aibot_subscribe");
@@ -118,7 +118,7 @@ async fn subscribe(sink: &mut Sink, stream: &mut Stream, bot_id: &str, secret: &
 }
 
 async fn connect() -> anyhow::Result<(Sink, Stream)> {
-    let (ws, _) = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(ws_url()))
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(15), crate::netproxy::ws_connect(ws_url(), None))
         .await
         .map_err(|_| anyhow::anyhow!("TimeoutError"))??;
     Ok(ws.split())
@@ -155,7 +155,7 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
 
 #[derive(Clone)]
 pub struct WeCom {
-    http: reqwest::Client,
+    http: super::Http,
     ws: Arc<Mutex<Option<Arc<tokio::sync::Mutex<Sink>>>>>,
     acks: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
     seen: Arc<Mutex<VecDeque<String>>>,
@@ -166,7 +166,7 @@ pub struct WeCom {
 impl WeCom {
     pub fn new() -> WeCom {
         WeCom {
-            http: super::http(120),
+            http: super::Http::new(120),
             ws: Default::default(),
             acks: Default::default(),
             seen: Default::default(),
@@ -440,7 +440,7 @@ impl Platform for WeCom {
     }
 
     async fn download(&self, _ch: &Arc<Chan>, item: &Value) -> anyhow::Result<(Vec<u8>, String)> {
-        let r = self.http.get(py::str_of(&item["url"])).send().await?.error_for_status()?;
+        let r = self.http.c().get(py::str_of(&item["url"])).send().await?.error_for_status()?;
         let disp = r.headers().get("content-disposition").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let raw = r.bytes().await?.to_vec();
         let data = match item["aeskey"].as_str().filter(|s| !s.is_empty()) {
