@@ -180,6 +180,7 @@ pub fn update(bot_id: i64, fields: &Value) -> Result<Value, String> {
 
 pub fn set_primary(bot_id: i64) {
     db::exec("update bots set is_primary = (id = ?)", params![bot_id]);
+    crate::brief::follow_primary(); // 每日简报跟着主 Bot
 }
 
 pub fn delete(bot_id: i64) -> Result<(), String> {

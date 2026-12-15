@@ -316,9 +316,13 @@ pub fn message_for(ev: &Value) -> Option<Value> {
         if m["role"] == "task" && kind == "video" {
             return out(t!("{who} 生成好了一段视频", who = who()), prompt(), url, tag);
         }
-        // 卡片到点的提醒（reminders.rs）
+        // 卡片到点的提醒、每日简报（reminders.rs、brief.rs）
         if m["role"] == "task" && kind == "reminder" {
             return out(t!("{who} 提醒你", who = who()), py::head(&plain(content), 120), url, tag);
+        }
+        if m["role"] == "task" && kind == "brief" {
+            let intro = m["meta"]["intro"].as_str().filter(|s| !s.is_empty()).unwrap_or(content);
+            return out(t!("{who} 的每日简报", who = who()), py::head(&plain(intro), 120), url, tag);
         }
         if m["role"] == "task" && kind == "result" {
             let ok = m["meta"]["status"] == "done";

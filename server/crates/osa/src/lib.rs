@@ -21,6 +21,7 @@ pub mod backup;
 pub mod board;
 pub mod botadmin;
 pub mod bots;
+pub mod brief;
 pub mod builtin;
 pub mod catalog;
 pub mod channels;
@@ -103,5 +104,6 @@ pub fn background() {
     videos::resume();
     tokio::spawn(board::watcher());
     tokio::spawn(reminders::run()); // 卡片到点提醒：起来先补发错过的
+    brief::startup();
     tokio::spawn(taskstore::resume()); // 重启前在做的任务接着做
 }

@@ -311,11 +311,19 @@ def test_word_command_and_settings(srv, fake, tg, channel):
     assert srv.put("/api/channels/settings", {"public_url": "https://osa.example.com/"})["public_url"] == "https://osa.example.com"
 
 
-def test_reminder_text(srv, fake, tg, channel):
-    """卡片到点的提醒在聊天软件里是一段文字（网页上的按钮这里没有）。"""
+def test_reminder_and_brief_text(srv, fake, tg, channel):
+    """卡片到点的提醒、每日简报在聊天软件里是一段文字（网页上的按钮这里没有）。"""
     bot = channel["bot"]
     srv.post("/api/needs", {"title": "给 Tele 的提醒", "start": False, "assignee_bot_id": bot["id"], "remind": time.time() + 1})
     until(lambda: any("⏰" in t and "给 Tele 的提醒" in t for t in tg.texts(OWNER)), what="提醒发到 Telegram")
+    p = next(b for b in srv.get("/api/bootstrap")["bots"] if b["is_primary"])
+    srv.post(f"/api/bots/{bot['id']}/primary")   # 简报发在主 Bot 的私聊里：让 Tele 当一会儿主 Bot
+    try:
+        fake.script("other", "简报的开头")
+        srv.post("/api/brief/run")
+        until(lambda: any("每日简报" in t and "简报的开头" in t for t in tg.texts(OWNER)), what="简报发到 Telegram")
+    finally:
+        srv.post(f"/api/bots/{p['id']}/primary")
 
 
 def test_disable_and_delete(srv, tg, channel):
