@@ -1,0 +1,67 @@
+/* 对话里的小工具：停止回复、引用、“⋯”菜单、已停止、长文本附件、Mermaid 图、界面出错（ChatTools.tsx、Composer.tsx、Mermaid.tsx、Boundary.tsx） */
+
+/* 输入框里的停止键：和发送键一样大，Bot 正在回复时出现在发送键左边 */
+.stop-reply { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--fg); color: var(--bg); }
+.stop-reply:hover { opacity: .85; }
+.stop-reply .icon { width: 14px; height: 14px; }
+
+/* 选中文字时浮出来的“引用” */
+.quote-pop { position: fixed; z-index: 60; transform: translate(-50%, calc(-100% - 8px)); background: var(--fg); color: var(--bg); font-size: var(--fs-3);
+  padding: 4px 12px; border-radius: var(--r-full); box-shadow: var(--shadow-md); animation: pop-in var(--t-med) var(--ease); }
+.quote-pop:hover { opacity: .9; }
+
+/* 输入框上面的引用 */
+.quote-bar { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; padding: 6px 8px 6px 12px; border-left: 3px solid var(--line2);
+  background: var(--bg2); border-radius: var(--r-sm); font-size: var(--fs-3); color: var(--fg2); }
+.quote-bar-text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.quote-bar-text b { color: var(--fg); margin-right: 6px; font-weight: 600; }
+.quote-bar-x { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--fg3); }
+.quote-bar-x:hover { background: var(--hover); color: var(--fg); }
+
+/* 发出去的消息上面的引用：点了跳回原消息 */
+.msg-quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 4px 10px; border-left: 3px solid var(--line2); border-radius: var(--r-sm);
+  background: var(--bg2); color: var(--fg2); font-size: var(--fs-3); text-align: left; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.msg-quote:hover { color: var(--fg); }
+.msg-quote b { color: var(--fg); margin-right: 6px; font-weight: 600; }
+.msg.user .msg-quote { align-self: flex-end; }
+
+/* 跳过去的那条消息闪一下（ChatTools.tsx 的 flash） */
+.msg.bot.flash > .msg-body, .msg.user.flash .bubble { animation: msg-flash 1.6s var(--ease); }
+@keyframes msg-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 45%, transparent); border-radius: var(--r-md); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* 停下的回复 */
+.stopped-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--fg3); font-size: var(--fs-2); margin-top: 2px; }
+.stopped-tag::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+
+/* 消息下面的“⋯” */
+.more-wrap { position: relative; display: inline-flex; }
+.more-btn { letter-spacing: 1px; font-weight: 700; }
+.more-btn.on { color: var(--fg); background: var(--hover); }
+.menu.msg-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; min-width: 150px; font-size: var(--fs-3); }
+.msg.user .menu.msg-menu { left: auto; right: 0; }
+.menu.msg-menu.down { bottom: auto; top: calc(100% + 4px); }
+.menu.msg-menu button { color: var(--fg); }
+.msg-actions .busy-note { color: var(--fg3); margin-left: 4px; }
+.ghost-btn.speaking { color: var(--fg); }
+
+/* 粘贴的长文本变成的附件：能点一下还原成文字 */
+.c-att-restore { margin-left: 8px; font-size: var(--fs-2); color: var(--link); white-space: nowrap; }
+.c-att-restore:hover { text-decoration: underline; }
+
+/* Mermaid 图 */
+.mmd { margin: .7em 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.mmd-bar { display: flex; gap: 2px; justify-content: flex-end; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.mmd-view { padding: 12px; overflow-x: auto; display: flex; justify-content: center; cursor: zoom-in; }
+.mmd-view svg { max-width: 100%; height: auto; }
+.mmd-wait { padding: 16px; color: var(--fg3); font-size: var(--fs-3); text-align: center; }
+.mmd-err { padding: 8px 12px; color: var(--bad); font-size: var(--fs-3); border-bottom: 1px solid var(--line); }
+.mmd .code-wrap { margin: 0; }
+.mmd .code-wrap pre { border: 0; border-radius: 0; }
+
+/* 界面的一块出错了：一句话和“重新加载” */
+.boundary { margin: 24px auto; max-width: 420px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+  display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.boundary p { margin: 0; color: var(--fg2); font-size: var(--fs-4); }
+.boundary code { font-size: var(--fs-2); color: var(--fg3); word-break: break-all; }
+main.boundary-main { display: flex; align-items: flex-start; justify-content: center; }

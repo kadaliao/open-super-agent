@@ -7,6 +7,7 @@
 //! - 一轮（用户的一条消息，或一次任务交接）最多 MAX_TURNS 次发言，防止 Bot 之间来回停不下来。
 //! - 确认卡片和“请你帮忙”都发到 Bot 的私聊（见 approvals），群里不出现。
 //! - 群里的 Bot 私信了群外的 Bot（见 dm.rs），回信回到群里时，它按 "dm" 排进来接着说。
+//! - 用户点了停止（stopreply.rs）：正在说的停下，这一轮后面排着的都不说了；排着的里面有欠别的 Bot 回信的，回信写明被停了。
 
 use crate::dm::Turn;
 use crate::task::Task;
@@ -56,7 +57,12 @@ impl Group {
     pub async fn run(&self, first: Vec<(i64, &'static str)>, turn: Turn) {
         let mut queue = first;
         let mut turns = 0;
+        let since = crate::stopreply::epoch(self.chat_id);
         while !queue.is_empty() {
+            if crate::stopreply::epoch(self.chat_id) != since {
+                self.dropped(&queue, &turn).await;
+                break;
+            }
             let (bot_id, why) = queue.remove(0);
             let Some(chat) = bots::chat(self.chat_id) else { continue };
             if !bots::ids_of(&chat).contains(&bot_id) {
@@ -84,6 +90,20 @@ impl Group {
         }
         self.handoffs.lock().clear();
     }
+
+    /// 停下后不说了的那几个：欠别的 Bot 回信的（私信的回信排进来的那一轮），照样回一句，免得对方一直等
+    async fn dropped(&self, queue: &[(i64, &'static str)], turn: &Turn) {
+        let Some(o) = &turn.reply else { return };
+        if let Some((bot_id, _)) = queue.iter().find(|(_, why)| *why == "dm") {
+            let text = t!("（{name} 的回复被用户停止了，没有说完）", name = name_of(*bot_id));
+            answer_boxed(*bot_id, o.clone(), text, self.chat_id).await;
+        }
+    }
+}
+
+/// dm::answer 会叫醒对方、对方又可能进群排队：装箱断开这个递归，不然编译器推不出 Send
+fn answer_boxed(bot_id: i64, o: crate::task::Reply, text: String, chat_id: i64) -> futures::future::BoxFuture<'static, ()> {
+    Box::pin(async move { crate::dm::answer(bot_id, &o, &text, chat_id, json!({"stopped": true})).await })
 }
 
 /// 消息里 @ 到的成员，按出现顺序。长名字优先匹配
@@ -141,9 +161,9 @@ pub fn note(chat_id: i64, text: &str) {
     message(chat_id, "task", &format!("[{text}]"), None, json!({"kind": "note"}));
 }
 
-pub async fn on_user(chat: &Value, text: &str, via: &str, attachments: &[Value]) {
+pub async fn on_user(chat: &Value, text: &str, via: &str, attachments: &[Value], extra: Value) {
     let cid = chat["id"].as_i64().unwrap_or(0);
-    let mut meta = json!({});
+    let mut meta = if extra.is_object() { extra } else { json!({}) };
     if !via.is_empty() {
         meta["via"] = json!(via);
     }

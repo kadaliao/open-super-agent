@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { syncLang, t } from './i18n'
-import type { App, Approval, Attachment, Bot, CatalogItem, Chat, ComputerState, Message, OpenThread, Settings, Skill, Stream, Task, TaskInfo, TaskStep, Teach, TeachDraft, ThreadInfo, ThreadSummary, MacState } from './types'
+import type { App, Approval, Attachment, Bot, CatalogItem, Chat, ComputerState, Message, OpenThread, Quote, RoutineDraft, Settings, Skill, Stream, Task, TaskInfo, TaskStep, Teach, TeachDraft, ThreadInfo, ThreadSummary, MacState } from './types'
 import { ask, notice } from './components/Dialog'
 import { desktop, phone } from './desktop'
 
@@ -42,6 +42,7 @@ type State = {
   libraryPage: number | string | null   // 资料库里打开的：数字是网页，字符串是文档
   teach: Teach | null                // 正在“演示一遍”的录制
   teachDraft: TeachDraft | null      // 录完生成的技能草稿，等你在技能面板里审核
+  routineDraft: RoutineDraft | null  // 从回复起草的定时任务，等你在定时任务表单里审核
   auth: boolean                      // 能退出登录：服务端开了登录（设置了 OSA_PASSWORD），且不是桌面 App 自带的服务
   onboarding: boolean                // 第一次打开：显示引导
   newBuild: boolean                  // 服务器上的网页界面换了新版，这个页面开着的还是旧的：提示刷新
@@ -51,7 +52,7 @@ type State = {
 let state: State = {
   ready: false, connected: false, bots: [], chats: [], settings: null, shapes: [], colors: [],
   active: null, thread: null, threads: {}, messageTarget: null, visible: document.visibilityState === 'visible', messages: {}, hasMore: {}, streams: {}, tasks: {}, taskSteps: {}, openTask: null, taskFocus: null, approvals: {}, unread: {}, errors: {}, computers: {}, macs: null, apps: [], catalog: [], categories: [], oauthCallback: '', skills: {},
-  view: 'chat', needOpen: null, backTo: null, libraryPage: null, teach: null, teachDraft: null, auth: false, onboarding: false, newBuild: false, appUpdate: null,
+  view: 'chat', needOpen: null, backTo: null, libraryPage: null, teach: null, teachDraft: null, routineDraft: null, auth: false, onboarding: false, newBuild: false, appUpdate: null,
 }
 const subs = new Set<() => void>()
 const set = (patch: Partial<State> | ((s: State) => Partial<State>)) => {
@@ -171,6 +172,7 @@ const byId = (list: ThreadInfo[] = []) => Object.fromEntries(list.map(x => [x.id
 const unreadOf = (chats: Chat[]) => Object.fromEntries(chats.map(c => [c.id, c.unread || 0]))
 
 export const setTeachDraft = (d: TeachDraft | null) => set({ teachDraft: d })
+export const setRoutineDraft = (d: RoutineDraft | null) => set({ routineDraft: d })
 
 // ---------- 新版本 ----------
 // 这个页面是哪一版界面：构建时写进 index.html 的 <meta name="osa-build">（见 vite.config.ts）。开发服务器里没有，不检查
@@ -277,7 +279,7 @@ export function markThreadSeen(id: number) {
 }
 const same = (chatId: number, rootId: number) => state.thread?.chat === chatId && state.thread.rootId === rootId
 
-export async function sendInThread(text: string, attachments: Attachment[] = []) {
+export async function sendInThread(text: string, attachments: Attachment[] = [], quote?: Quote | null) {
   const th = state.thread
   if (!th) return
   let id = th.id
@@ -287,7 +289,7 @@ export async function sendInThread(text: string, attachments: Attachment[] = [])
     set(s => ({ messages: { ...s.messages, [r.id]: s.messages[r.id] || [] },
                 thread: same(th.chat, th.rootId) ? { ...s.thread!, id: r.id, root: r.root } : s.thread }))
   }
-  send(id, text, attachments)
+  send(id, text, attachments, quote)
 }
 
 // 对话还没加载过就拉最近 60 条（不切换主区显示什么）
@@ -486,9 +488,16 @@ async function resync() {
 }
 
 // attachments：附件（图片的 media id、电脑里的路径），服务端在正文后面接上“[附件] 路径”
-export function send(chatId: number, text: string, attachments: Attachment[] = []) {
+// quote：引用的消息和那段文字（meta.quote，见 quote.rs）
+export function send(chatId: number, text: string, attachments: Attachment[] = [], quote?: Quote | null) {
   set(s => ({ errors: { ...s.errors, [chatId]: undefined } }))
-  ws?.send(JSON.stringify({ type: 'send', chat_id: chatId, text, ...(attachments.length ? { attachments } : {}) }))
+  ws?.send(JSON.stringify({ type: 'send', chat_id: chatId, text, ...(attachments.length ? { attachments } : {}),
+    ...(quote ? { quote: { message_id: quote.message_id, text: quote.text } } : {}) }))
+}
+
+// 停止回复：这个对话里正在写的回复停下，写出来的留下（标“已停止”）；群里后面排着的不说了（见 stopreply.rs）
+export function stopReply(chatId: number) {
+  ws?.send(JSON.stringify({ type: 'stop', chat_id: chatId }))
 }
 
 // edits：在卡片上改过的参数（只认卡片的 editable 里的）

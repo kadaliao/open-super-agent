@@ -13,6 +13,7 @@
     "@open-agent-docs/client": "^0.4.0",
     "@open-agent-docs/editor": "^0.4.0",
     "highlight.js": "^11.12.0",
+    "mermaid": "^12.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

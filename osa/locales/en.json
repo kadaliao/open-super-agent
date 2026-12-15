@@ -395,7 +395,6 @@
   "点击 [{ref}]": "Click [{ref}]",
   "点击 {kind}「{name}」": "Clicked {kind} \"{name}\"",
   "现在没有在录制": "Not recording right now",
-  "现在没有正在做的任务。": "No tasks are running right now.",
   "生活": "Lifestyle",
   "用 Docker 部署时，地址写 http://host.docker.internal:11434/v1": "When running in Docker, use http://host.docker.internal:11434/v1",
   "用户在界面上取消": "Stopped by the user in the app",
@@ -410,7 +409,6 @@
   "登录": "Log in",
   "登录后没换到令牌，检查一下客户端 ID、密钥和回调地址：{error}": "Signed in but didn't get a token. Check the client ID, secret and callback URL: {error}",
   "目录不存在": "Folder doesn't exist",
-  "直接发消息就是在和「{name}」说话，和网页上是同一个对话。\n- 发文件或图片：存到电脑的 uploads 目录，Bot 能接着处理\n- /new 开始新话题\n- /stop 停下这个对话里正在做的任务\n- 需要你确认的操作会发来一张卡片，点上面的按钮，或者回复“允许 #编号”“拒绝 #编号”": "Anything you send here goes to \"{name}\", the same chat as on the web.\n- Send a file or image: it's saved to the computer's uploads folder so the bot can work with it\n- /new starts a new topic\n- /stop stops the tasks running in this chat\n- Actions that need your approval arrive as a card: tap a button, or reply \"Allow #ID\" / \"Deny #ID\"",
   "研究员 {n}": "Researcher {n}",
   "硅基流动": "SiliconFlow",
   "笔记与文档": "Notes & docs",
@@ -1494,5 +1492,16 @@
   "在 Jan 的设置里打开本地 API 服务": "Turn on the local API server in Jan's settings",
   "LocalAI 起的服务": "A server started with LocalAI",
   "Xinference 起的服务": "A server started with Xinference",
-  "任何兼容 OpenAI 的接口：one-api、new-api、公司自己的服务……": "Any OpenAI-compatible API: one-api, new-api, your company's own service…"
+  "任何兼容 OpenAI 的接口：one-api、new-api、公司自己的服务……": "Any OpenAI-compatible API: one-api, new-api, your company's own service…",
+  "直接发消息就是在和「{name}」说话，和网页上是同一个对话。\n- 发文件或图片：存到电脑的 uploads 目录，Bot 能接着处理\n- /new 开始新话题\n- /stop 停下正在写的回复和这个对话里正在做的任务\n- 需要你确认的操作会发来一张卡片，点上面的按钮，或者回复“允许 #编号”“拒绝 #编号”": "Anything you send here goes to \"{name}\", the same chat as on the web.\n- Send a file or image: it's saved to the computer's uploads folder so the bot can work with it\n- /new starts a new topic\n- /stop stops the reply being written and the tasks running in this chat\n- Actions that need your approval arrive as a card: tap a button, or reply \"Allow #ID\" / \"Deny #ID\"",
+  "已停止回复。": "Stopped the reply.",
+  "现在没有正在写的回复，也没有正在做的任务。": "Nothing is being written and no tasks are running right now.",
+  "（已停止）": "(stopped)",
+  "（{name} 的回复被用户停止了，没有说完）": "({name}'s reply was stopped by the user before it finished)",
+  "没有这条消息": "Message not found",
+  "只能从 Bot 的回复起草": "Drafts can only be made from a bot's reply",
+  "这条回复的 Bot 已经删除了": "The bot that wrote this reply has been deleted",
+  "技能{time}": "Skill {time}",
+  "只能起草技能（skill）或定时任务（routine）": "You can only draft a skill or a routine",
+  "起草没成功：{error}": "Couldn't make the draft: {error}"
 }

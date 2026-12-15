@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadSkills, send, useStore } from '../store'
-import type { Attachment, Bot } from '../types'
+import { loadSkills, send, stopReply, useStore } from '../store'
+import type { Attachment, Bot, Quote } from '../types'
 import { locale, t, tc } from '../i18n'
 import { Icon } from '../icons'
 import { desktop } from '../desktop'
@@ -8,8 +8,12 @@ import { shrinkImage, uploadMedia } from './Media'
 import { isEnter } from '../keys'
 import { findSecret } from '../secretDetect'
 import { PROMPT, PromptDialog, SecretGuard, promptItems } from './SecretCards'
+import { loadDraft, saveDraft } from '../drafts'
+import { QuoteBar, type QuoteWhere } from './ChatTools'
 
-type Pending = Attachment & { key: string; busy: boolean; preview?: string }   // 输入框上面还没发出去的附件
+// 输入框上面还没发出去的附件。pasted：粘贴的长文本变成的 .txt，留着原文能点一下还原
+type Pending = Attachment & { key: string; busy: boolean; preview?: string; pasted?: string }
+const LONG_PASTE = 8000   // 粘贴超过这么多字就变成一个 .txt 附件，免得输入框卡、消息刷屏
 
 // 浏览器自带的语音识别：Safari（含 iPhone）直接能用；Chrome 要能连上 Google 的语音服务。不支持的浏览器不显示麦克风。
 // 桌面 App 里外壳说能用才显示
@@ -23,12 +27,32 @@ const SPEECH_ERR: Record<string, string> = {
 // @所有人：英文界面插入 @everyone，服务端两个都认
 const ALL = t('所有人')
 
-// bot：私聊的 Bot；群聊时为空，members 是群成员。busy：正在回复的 Bot 名字。
-// inThread：讨论串里的输入框，发消息走 onSend；拖进窗口的文件、“填进输入框”的事件归主对话的输入框管
-export default function Composer({ chatId, bot, members, busy, onSend, inThread }: {
-  chatId: number; bot?: Bot; members: Bot[]; busy: string; onSend?: (text: string, attachments: Attachment[]) => void; inThread?: boolean
+// bot：私聊的 Bot；群聊时为空，members 是群成员。busy：正在回复的 Bot 名字（有的话旁边出现停止键，Esc 也能停）。
+// inThread：讨论串里的输入框，发消息走 onSend；拖进窗口的文件、“填进输入框”的事件归主对话的输入框管。
+// draft：没发出去的字存在哪（drafts.ts），每个对话、讨论串各一份
+export default function Composer({ chatId, bot, members, busy, onSend, inThread, draft }: {
+  chatId: number; bot?: Bot; members: Bot[]; busy: string; onSend?: (text: string, attachments: Attachment[], quote?: Quote | null) => void; inThread?: boolean
+  draft?: string
 }) {
-  const [text, setText] = useState('')
+  const [text, setTextRaw] = useState(() => (draft ? loadDraft(draft) : ''))
+  const draftRef = useRef(draft)
+  // 改输入框的字都走这里，顺手存草稿（存的是这个输入框当前对话的那一份）
+  const setText = (v: string) => { setTextRaw(v); if (draftRef.current) saveDraft(draftRef.current, v) }
+  const [quote, setQuote] = useState<Quote | null>(null)
+  // 换了对话：换成那个对话的草稿，引用清掉
+  useEffect(() => {
+    if (draftRef.current === draft) return
+    draftRef.current = draft
+    setTextRaw(draft ? loadDraft(draft) : '')
+    setQuote(null)
+  }, [draft])
+  // 消息里选中一段点了“引用”、或者从菜单里引用整条：归这个输入框的就接住
+  useEffect(() => {
+    const where: QuoteWhere = inThread ? 'thread' : 'main'
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d.where === where) { setQuote(d.quote); ref.current?.focus() } }
+    window.addEventListener('osa-quote', h)
+    return () => window.removeEventListener('osa-quote', h)
+  }, [inThread])
   const ref = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const apps = useStore(s => s.apps)
@@ -89,31 +113,49 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     if (!r.ok) throw new Error(d.detail || t('上传失败（{status}）', { status: r.status }))
     return d as { path?: string; name: string; size: number; doc?: string; error?: string }
   }
-  const attachOne = async (f: File) => {
+  const attachOne = async (f: File, pasted?: string) => {
     const key = `${Date.now()}-${Math.random()}`
     const img = f.type.startsWith('image/') && f.type !== 'image/svg+xml'
-    setAtts(a => [...a, { key, name: f.name, size: f.size, busy: true, preview: img ? URL.createObjectURL(f) : undefined }])
+    setAtts(a => [...a, { key, name: f.name, size: f.size, busy: true, preview: img ? URL.createObjectURL(f) : undefined, pasted }])
     const [m, p] = await Promise.allSettled([img ? shrinkImage(f).then(b => uploadMedia(b, f.name)) : Promise.reject(null), putFile(f)])
     const patch: Partial<Pending> = { busy: false }
     // doc：服务端取出了文字（PDF、Word……）。电脑没开时只有它没有 path，Bot 照样能读文字
     if (p.status === 'fulfilled') Object.assign(patch, { path: p.value.path, name: p.value.name, doc: p.value.doc })
     if (m.status === 'fulfilled') Object.assign(patch, { media: m.value.id, mime: m.value.mime, w: m.value.w, h: m.value.h })
     const why = p.status === 'rejected' ? (p.reason as Error)?.message || '' : p.value.error || ''
-    if (!patch.path && !patch.media && !patch.doc) { drop(key); setUpErr(why); return }
+    if (!patch.path && !patch.media && !patch.doc) {
+      const kept = attsNow.current.some(x => x.key === key)   // 传的时候没被你去掉
+      drop(key)
+      // 长文本没传上去：放回输入框，不丢
+      if (pasted && kept) { setUpErr(t('长文本没能存成附件（{error}），已放回输入框', { error: why })); setText(textNow.current + pasted) }
+      else setUpErr(why)
+      return
+    }
     if (!patch.path && patch.doc) setUpErr(t('「{name}」没存到电脑里（{error}）：Bot 能读里面的文字，但不能用它处理文件', { name: f.name, error: why }))
     else if (!patch.path) setUpErr(t('「{name}」没存到电脑里（{error}）：Bot 能看到图，但不能用它处理文件', { name: f.name, error: why }))
     setAtts(a => a.map(x => (x.key === key ? { ...x, ...patch } : x)))
   }
   const attach = async (files: FileList | null) => {
     setUpErr('')
-    await Promise.all(Array.from(files || []).map(attachOne))
+    await Promise.all(Array.from(files || []).map(f => attachOne(f)))
     focusIfPointer()
+  }
+  // 粘贴的长文本附件点“还原成文字”：去掉附件，原文接在输入框里已有的字后面
+  const restore = (x: Pending) => {
+    drop(x.key)
+    const cur = textNow.current
+    setText(cur + (cur && !/\s$/.test(cur) ? '\n' : '') + (x.pasted || ''))
+    ref.current?.focus()
   }
   const drop = (key: string) => setAtts(a => {
     a.filter(x => x.key === key).forEach(x => x.preview && URL.revokeObjectURL(x.preview))
     return a.filter(x => x.key !== key)
   })
   const uploading = atts.find(a => a.busy)
+  const textNow = useRef(text)
+  textNow.current = text
+  const attsNow = useRef(atts)
+  attsNow.current = atts
   const attachRef = useRef(attach)
   attachRef.current = attach
 
@@ -140,13 +182,21 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     }
   }, [])
   // 粘贴截图：剪贴板里的图片都叫 image.png，换成带时间的名字，免得后一张把前一张覆盖掉
+  // 粘贴很长的文字（超过 LONG_PASTE 个字）：变成一个 .txt 附件，能点一下还原成文字
   const paste = (e: React.ClipboardEvent) => {
     if (findSecret(e.clipboardData.getData('text'))) setGuard('paste')
     const list = Array.from(e.clipboardData.files)
-    if (!list.length) return
-    e.preventDefault()
     const d = new Date(), pad = (n: number) => String(n).padStart(2, '0')
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+    if (!list.length) {
+      const pasted = e.clipboardData.getData('text/plain')
+      if (pasted.length <= LONG_PASTE || findSecret(pasted)) return   // 里面有密钥的留在输入框里，照常提醒，不悄悄变成附件
+      e.preventDefault()
+      setUpErr('')
+      attachOne(new File([pasted], `paste-${stamp}.txt`, { type: 'text/plain' }), pasted)
+      return
+    }
+    e.preventDefault()
     const dt = new DataTransfer()
     list.forEach((f, i) => dt.items.add(f.name === 'image.png' || !f.name
       ? new File([f], `paste-${stamp}${list.length > 1 ? '-' + (i + 1) : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })
@@ -185,10 +235,11 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     setGuard(null)
     rec.current?.abort()
     const out: Attachment[] = atts.map(({ key: _k, busy: _b, preview, ...a }) => { if (preview) URL.revokeObjectURL(preview); return a })
-    if (onSend) onSend(msg, out)
-    else send(chatId, msg, out)
-    setText(''); setAtts([]); setUpErr('')
+    if (onSend) onSend(msg, out, quote)
+    else send(chatId, msg, out, quote)
+    setText(''); setAtts([]); setUpErr(''); setQuote(null)
   }
+  const stop = () => { if (busy && chatId) stopReply(chatId) }
   const ready = (text.trim() || atts.length) && !uploading
 
   return (
@@ -204,11 +255,14 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
       )}
       {guard && <SecretGuard text={text} mode={guard} onClose={() => setGuard(null)} onReplace={v => { setText(v); setGuard(null); ref.current?.focus() }} onSendAnyway={() => submit(true)} />}
       {prompt && <PromptDialog which={prompt} onClose={() => setPrompt('')} onFill={v => { setText(v); setPrompt(''); ref.current?.focus() }} />}
+      {quote && <QuoteBar q={quote} onClear={() => setQuote(null)} />}
       {atts.length > 0 && (
         <div className="composer-atts">
           {atts.map(a => (
             <div key={a.key} className={'c-att' + (a.preview ? ' img' : '') + (a.busy ? ' busy' : '')} title={a.path || a.name}>
               {a.preview ? <img src={a.preview} alt="" /> : <span className="c-att-name">{a.name}</span>}
+              {a.pasted !== undefined && <button className="c-att-restore" onClick={() => restore(a)}
+                title={t('粘贴的文字太长，变成了附件；点这里放回输入框')}>{t('还原成文字')}</button>}
               {a.busy && <span className="spin" />}
               <button className="c-att-x" onClick={() => drop(a.key)} title={t('移除')} aria-label={t('移除')}><Icon name="x" size={14} /></button>
             </div>))}
@@ -230,14 +284,18 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
               if (isEnter(e) || e.key === 'Tab') { e.preventDefault(); choose(matches[pick % matches.length].key); return }
             }
             if (isEnter(e) && !e.shiftKey && !composing.current) { e.preventDefault(); submit() }
+            // 输入框空着时 Esc 停止回复（讨论串里 Esc 本来是关掉，正在回复时先停）
+            if (e.key === 'Escape' && busy && !text && !composing.current) { e.preventDefault(); stop() }
           }} />
         {Speech && <button className={'mic' + (listening ? ' on' : '')} onClick={toggleMic} title={listening ? t('停止语音输入') : t('语音输入')}
           aria-label={t('语音输入')}>{listening ? <Icon name="square" size={14} className="solid" /> : <Icon name="mic" size={18} />}</button>}
+        {busy && <button className="stop-reply" onClick={stop} title={t('停止回复（输入框空着时按 Esc）')} aria-label={t('停止回复')}>
+          <Icon name="square" size={14} className="solid" /></button>}
         <button className={'send' + (ready ? ' on' : '')} onClick={() => submit()} title={t('发送（Enter）')} aria-label={t('发送')}><Icon name="arrow-up" size={18} /></button>
       </div>
       {listening && <div className="composer-hint listening">{t('正在听…说完点右边的停止按钮，确认文字后再发送')}</div>}
       {(uploading || upErr) && <div className={'composer-hint' + (upErr ? ' bad' : '')}>{upErr || t('正在上传 {name}…（第一次会先开机）', { name: uploading!.name })}</div>}
-      <div className={'composer-hint' + (busy ? '' : ' keys')}>{busy ? t('{name} 正在回复…你可以继续发消息', { name: busy })
+      <div className={'composer-hint' + (busy ? '' : ' keys')}>{busy ? t('{name} 正在回复…你可以继续发消息，或者点停止', { name: busy })
         : inThread ? t('Enter 发送 · Shift+Enter 换行 · Esc 关闭') : group ? t('Enter 发送 · Shift+Enter 换行 · @ 指定 Bot 或应用 · @所有人') : t('Enter 发送 · Shift+Enter 换行 · @ 指定应用 · / 调用技能')}</div>
     </div>
   )

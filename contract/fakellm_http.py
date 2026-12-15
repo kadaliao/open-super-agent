@@ -1,7 +1,8 @@
 """假模型，真的 HTTP 服务：服务进程照常按 config.yaml 里的地址连过来。
 
 剧本按角色排队（router、router:名字、worker、reviewer、other），按系统提示词的开头认角色。
-一条可以是字符串（直接回答）、Call / [Call, ...]（调用工具）、bytes（原样发出去的流），或者函数 (body) -> 上面几种之一。
+一条可以是字符串（直接回答）、Call / [Call, ...]（调用工具）、bytes（原样发出去的流）、Slow（一段一段慢慢写，测停止回复），
+或者函数 (body) -> 上面几种之一。
 """
 import json
 import re
@@ -14,6 +15,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Call:
     name: str
     args: dict = field(default_factory=dict)
+
+
+@dataclass
+class Slow:
+    """一段一段慢慢写出来的回复：每段之间停 gap 秒，最后可以接几个工具调用。客户端中途断开就不写了（closed 置位）。"""
+    parts: list
+    gap: float = 0.5
+    calls: list = field(default_factory=list)
+    closed: threading.Event = field(default_factory=threading.Event)
 
 
 def _chunk(delta: dict, finish=None) -> dict:
@@ -133,6 +143,30 @@ class FakeLLM:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _slow(self, r: Slow):
+                import time
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                events = [_chunk({"role": "assistant", "content": ""})] + [_chunk({"content": p}) for p in r.parts]
+                if r.calls:
+                    events.append(_chunk({"tool_calls": [{"index": i, "id": f"call_{i}", "type": "function",
+                                                          "function": {"name": c.name, "arguments": json.dumps(c.args, ensure_ascii=False)}}
+                                                         for i, c in enumerate(r.calls)]}))
+                events.append(_chunk({}, "tool_calls" if r.calls else "stop"))
+                try:
+                    for i, e in enumerate(events):
+                        if i > 1:
+                            time.sleep(r.gap)
+                        self.wfile.write(f"data: {json.dumps(e, ensure_ascii=False)}\n\n".encode())
+                        self.wfile.flush()
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                except OSError:
+                    r.closed.set()
+
             def do_GET(self):
                 if self.path.endswith("/models"):
                     self._send(200, json.dumps({"object": "list", "data": [{"id": "fake", "object": "model"}]}).encode(),
@@ -180,6 +214,9 @@ class FakeLLM:
                     reply = reply(body)
                 if isinstance(reply, bytes):   # 原样发出去的流，测回复到一半出错
                     self._send(200, reply, "text/event-stream")
+                    return
+                if isinstance(reply, Slow):
+                    self._slow(reply)
                     return
                 if not body.get("tools") and not isinstance(reply, str):
                     reply = "（没给工具，只能回答）"

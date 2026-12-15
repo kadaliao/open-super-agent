@@ -62,6 +62,11 @@ pub fn client_count() -> usize {
 
 // ---------- 用户发来的消息 ----------
 pub async fn safe_handle(chat: Value, text: String, via: String, attachments: Vec<Value>) {
+    safe_handle_with(chat, text, via, attachments, json!({})).await
+}
+
+/// 同上，用户消息的 meta 里多带几个字段（引用：quote）
+pub async fn safe_handle_with(chat: Value, text: String, via: String, attachments: Vec<Value>, extra: Value) {
     let text = media::with_marks(&text, &attachments);
     let cid = chat["id"].as_i64().unwrap_or(0);
     // 消息以卡片编号开头（OPC-12 加上英国）、那张卡正好一个任务在做：交给那个任务，Bot 不被叫醒（网页和聊天软件都走这里）
@@ -72,11 +77,11 @@ pub async fn safe_handle(chat: Value, text: String, via: String, attachments: Ve
         return;
     }
     let r = if chat["kind"] == "group" {
-        groups::on_user(&chat, &text, &via, &attachments).await;
+        groups::on_user(&chat, &text, &via, &attachments, extra).await;
         Ok(())
     } else {
         let bot = bots::ids_of(&chat).first().copied().unwrap_or(0);
-        router::runtime(bot).handle_user(&text, &via, Some(cid), &attachments, None).await
+        router::runtime(bot).handle_user_with(&text, &via, Some(cid), &attachments, None, extra).await
     };
     if let Err(e) = r {
         tracing::error!("对话 {cid} 出错：{e:#}");
@@ -124,6 +129,12 @@ async fn ws_run(sock: WebSocket) {
                     data["prefix"].as_str(),
                 );
             }
+            // 停止回复（stopreply.rs）：正在这个对话里写的回复停下，群里后面排着的不说了
+            Some("stop") => {
+                if let Some(cid) = py::to_int(&data["chat_id"]) {
+                    crate::stopreply::stop(cid);
+                }
+            }
             Some("visibility") => {
                 if let Some(c) = CLIENTS.lock().get_mut(&id) {
                     c.watching = py::truthy(&data["visible"]);
@@ -138,7 +149,12 @@ async fn ws_run(sock: WebSocket) {
                     if crate::taskstore::thread_send(&chat, &media::with_marks(&text, &atts)) {
                         continue;
                     }
-                    tokio::spawn(safe_handle(chat, text, String::new(), atts));
+                    // 引用了哪条消息的哪段（quote.rs）
+                    let mut extra = json!({});
+                    if let Some(q) = crate::quote::resolve(chat["id"].as_i64().unwrap_or(0), &data["quote"]) {
+                        extra["quote"] = q;
+                    }
+                    tokio::spawn(safe_handle_with(chat, text, String::new(), atts, extra));
                 }
             }
             _ => {}

@@ -9,6 +9,7 @@
 //! - 只和配对过的那个人说话：添加后生成 6 位配对码（30 分钟内有效），在聊天软件里发给机器人，这个私聊就成了“主人”；
 //!   之后别人发来的消息一律不理。配对码输错 10 次作废。
 //! - 进：文字走和网页一样的入口（handle）；文件和图片存到电脑的 uploads 目录，消息里带上路径；/new、/stop、/help 是命令。
+//!   /stop 停下正在写的回复（写出来的半截照常发过来，标着“已停止”）和这个对话里正在做的任务。
 //!   “允许 #12”“拒绝 #12”这样的话等于点卡片上的按钮（钉钉的卡片没有回调按钮，靠它）。
 //! - 出：监听界面事件（on_event）。Bot 的回复、任务结果、取消、交接发到聊天软件；确认和“请你帮忙”变成带按钮的卡片，
 //!   点按钮就处理确认；不管在哪边处理的，卡片都会更新成结果（改不了卡片的平台发一条结果）。所有发送按顺序排队（outbox），不会乱序。
@@ -44,7 +45,7 @@ pub const PAIR_MAX_FAILS: i64 = 10;
 pub const HELP: &str = "直接发消息就是在和「{name}」说话，和网页上是同一个对话。
 - 发文件或图片：存到电脑的 uploads 目录，Bot 能接着处理
 - /new 开始新话题
-- /stop 停下这个对话里正在做的任务
+- /stop 停下正在写的回复和这个对话里正在做的任务
 - 需要你确认的操作会发来一张卡片，点上面的按钮，或者回复“允许 #编号”“拒绝 #编号”";
 
 pub fn migrate() {
@@ -494,16 +495,20 @@ impl Chan {
             return;
         }
         if cmd == "/stop" {
+            // 正在写的回复也停下（stopreply.rs）：写出来的半截照常作为一条消息发过来
+            let replies = crate::stopreply::stop(chat_id);
             let done: Vec<String> = router::tasks()
                 .into_iter()
                 .filter(|tk| tk.chat_id == chat_id && tk.status() == "running")
                 .map(|tk| router::cancel(tk.id, &t!("用户在聊天软件里停止")))
                 .collect();
             return self.say(
-                &if done.is_empty() {
-                    t!("现在没有正在做的任务。")
-                } else {
+                &if !done.is_empty() {
                     t!("已停止：{tasks}", tasks = done.join(&t!("、")))
+                } else if replies > 0 {
+                    t!("已停止回复。")
+                } else {
+                    t!("现在没有正在写的回复，也没有正在做的任务。")
                 },
                 None,
             );
@@ -966,10 +971,13 @@ pub fn render(m: &Value, group: bool) -> Option<String> {
     let fl = files(&meta["attachments"]);
     let ms = |k: &str| if py::truthy(&meta[k]) { py::str_of(&meta[k]) } else { String::new() };
     if role == "assistant" {
-        if content.is_empty() && fl.is_empty() {
+        // 用户停下的回复：写出来的半截照发，后面标一句（什么都没写出来的就只说停了）
+        let stopped = if py::truthy(&meta["stopped"]) { format!("\n\n_{}_", t!("（已停止）")) } else { String::new() };
+        if content.is_empty() && fl.is_empty() && stopped.is_empty() {
             return None;
         }
-        return Some(format!("{}{content}{fl}", if group { format!("**{name}**\n") } else { String::new() }));
+        let stopped = if content.is_empty() && fl.is_empty() { stopped.trim_start().to_string() } else { stopped };
+        return Some(format!("{}{content}{fl}{stopped}", if group { format!("**{name}**\n") } else { String::new() }));
     }
     if role != "task" {
         return None;

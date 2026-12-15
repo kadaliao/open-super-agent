@@ -50,6 +50,24 @@ pub const DIRECT_PC: [&str; 13] = [
     "browser_read",
 ];
 
+/// 停止回复时不用等它做完的工具：只读、不改东西，中途丢下没有后果。别的（派任务、私信、存东西、跑代码）都很快或者有自己的超时，做完这一个再停
+fn stoppable(name: &str) -> bool {
+    [
+        "read_page",
+        "read_file",
+        "search_memory",
+        "use_skill",
+        "list_routines",
+        "look_at_screen",
+        "recall",
+        "list_tasks",
+        "computer_screenshot",
+        "browser_snapshot",
+        "browser_read",
+    ]
+    .contains(&name)
+}
+
 fn router_env() -> Value {
     json!({"scope": "router"})
 }
@@ -120,6 +138,10 @@ pub struct Ctx {
     pub board_need: Option<i64>,
     /// 这一轮第一个任务归的卡：同一轮里派的几个任务归同一张
     pub turn_need: Option<i64>,
+    /// 用户点了停止（stopreply.rs）：流式输出断开、不再调工具
+    pub stop: tokio_util::sync::CancellationToken,
+    /// 这一轮被停下了
+    pub stopped: bool,
 }
 
 /// 这一轮是不是用户的消息引起的：(那条消息, 从看板开始的卡)
@@ -264,12 +286,22 @@ impl Router {
     /// 在某个对话里说一轮话
     pub fn respond(self: &Arc<Self>, chat_id: i64, turn: Turn) -> BoxFuture<'static, anyhow::Result<()>> {
         let me = self.clone();
-        Box::pin(async move { me.respond_inner(chat_id, turn).await })
+        let since = crate::stopreply::epoch(chat_id);
+        Box::pin(async move { me.respond_inner(chat_id, turn, since).await })
     }
 
-    async fn respond_inner(self: Arc<Self>, chat_id: i64, turn: Turn) -> anyhow::Result<()> {
+    async fn respond_inner(self: Arc<Self>, chat_id: i64, turn: Turn, since: u64) -> anyhow::Result<()> {
         let _l = self.lock.lock().await;
         let owed = turn.reply.clone();
+        // 群聊里排队等着说的时候用户点了停止：这一轮不说了（私聊里照常回答排着的消息）
+        if crate::stopreply::epoch(chat_id) != since && bots::chat(chat_id).is_some_and(|c| c["kind"] == "group") {
+            if let Some(o) = &owed {
+                dm::answer(self.bot_id, o, &self.stopped_note(""), chat_id, json!({"stopped": true})).await;
+            }
+            return Ok(());
+        }
+        let stop = crate::stopreply::begin(self.bot_id, chat_id);
+        let stop_token = stop.token.clone();
         let who = memory::Who { bot_id: Some(self.bot_id), chat_id: Some(chat_id), task_id: None };
         let me = self.clone();
         let r = memory::WHO
@@ -286,6 +318,8 @@ impl Router {
                     user_msg,
                     board_need,
                     turn_need: None,
+                    stop: stop_token,
+                    stopped: false,
                 };
                 match me.think(&mut ctx).await {
                     Ok(shown) => {
@@ -294,8 +328,12 @@ impl Router {
                             && ctx.turn_dms == 0
                             && ctx.turn_waits == 0
                         {
-                            let text = if shown.is_empty() { t!("（没有回复内容）") } else { shown };
-                            dm::answer(me.bot_id, o, &text, chat_id, json!({})).await;
+                            if ctx.stopped {
+                                dm::answer(me.bot_id, o, &me.stopped_note(&shown), chat_id, json!({"stopped": true})).await;
+                            } else {
+                                let text = if shown.is_empty() { t!("（没有回复内容）") } else { shown };
+                                dm::answer(me.bot_id, o, &text, chat_id, json!({})).await;
+                            }
                         }
                         Ok(())
                     }
@@ -316,8 +354,19 @@ impl Router {
                 }
             })
             .await;
+        drop(stop);
         self.release_desk().await;
         r
+    }
+
+    /// 被停下的一轮欠别的 Bot 的回信：说清楚是用户停的，写出来的半截也带上
+    fn stopped_note(&self, shown: &str) -> String {
+        let name = self.bot()["name"].as_str().unwrap_or("Bot").to_string();
+        if shown.trim().is_empty() {
+            t!("（{name} 的回复被用户停止了，没有说完）", name = name)
+        } else {
+            format!("{}\n\n{}", shown.trim(), t!("（{name} 的回复被用户停止了，没有说完）", name = name))
+        }
     }
 
     async fn release_desk(&self) {
@@ -333,7 +382,7 @@ impl Router {
         msgs: &mut Vec<Value>,
         sid: &str,
         use_tools: bool,
-    ) -> anyhow::Result<(String, String, Vec<(String, String, String)>)> {
+    ) -> anyhow::Result<(String, String, Vec<(String, String, String)>, bool)> {
         let tools = self.tools(ctx);
         let cid = ctx.chat["id"].as_i64();
         let make = |msgs: &[Value], cand: &fallback::Cand| {
@@ -347,6 +396,7 @@ impl Router {
             body
         };
         let mut blind = None; // 去掉图片重试的：是哪个模型
+        let stop = ctx.stop.clone();
         'model: loop {
             let cand = run.cur().clone();
             let client = cand.client()?;
@@ -354,7 +404,12 @@ impl Router {
             let t0 = Instant::now();
             let err_rec =
                 |t0: Instant| memory::UsageRec { ms: Some(t0.elapsed().as_secs_f64() * 1000.0), provider: Some(cand.provider.clone()), ..Default::default() };
-            let mut stream = match client.stream(make(msgs, &cand)).await {
+            // 连模型服务的时候点了停止：不等了
+            let opened = tokio::select! {
+                r = client.stream(make(msgs, &cand)) => r,
+                _ = stop.cancelled() => return Ok((String::new(), String::new(), vec![], true)),
+            };
+            let mut stream = match opened {
                 Ok(s) => s,
                 Err(e) if e.status == Some(400) && blind.is_none() && media::strip_images(msgs) => {
                     blind = Some((cand.provider.clone(), cand.model.clone()));
@@ -375,8 +430,16 @@ impl Router {
             let mut usage: Option<Value> = None;
             let mut first: Option<Instant> = None;
             let mut sent = 0usize;
+            let mut stopped = false;
             loop {
-                let chunk = match stream.next().await {
+                let next = tokio::select! {
+                    n = stream.next() => n,
+                    _ = stop.cancelled() => {
+                        stopped = true;
+                        break;
+                    }
+                };
+                let chunk = match next {
                     None => break,
                     Some(Ok(c)) => c,
                     Some(Err(e)) => {
@@ -423,9 +486,11 @@ impl Router {
                     }
                 }
             }
-            run.ok();
+            if !stopped || first.is_some() {
+                run.ok();
+            }
             // 去掉图片后整段回复都收完了，才算这个模型不收图片。400 也可能是别的原因，而记下来以后不会自己恢复，要重新点“测试”
-            if let Some((p, m)) = blind {
+            if let Some((p, m)) = blind.filter(|_| !stopped) {
                 media::remember_test(&p, &m, "no");
             }
             memory::record_usage(
@@ -444,14 +509,17 @@ impl Router {
                 self.emit(json!({"type": "stream", "sid": sid, "delta": &content[sent..]}), cid);
             }
             let calls: Vec<(String, String, String)> = calls.into_values().collect();
-            let out = if !calls.is_empty() {
+            // 停下时写到一半的工具调用不算：参数可能不完整，也不该再执行
+            let out = if stopped {
+                vec![]
+            } else if !calls.is_empty() {
                 calls
             } else if use_tools {
                 leaked.into_iter().map(|l| (l.id, l.name, l.args)).collect()
             } else {
                 vec![]
             };
-            return Ok((content, reasoning, out));
+            return Ok((content, reasoning, out, stopped));
         }
     }
 
@@ -615,10 +683,18 @@ impl Router {
         self.emit(json!({"type": "stream_start", "sid": sid}), Some(cid));
         let body = async {
             for _ in 0..10 {
-                let (content, r, calls) = self.stream(ctx, &mut run, &mut msgs, &sid, true).await?;
+                if ctx.stop.is_cancelled() {
+                    ctx.stopped = true;
+                    break;
+                }
+                let (content, r, calls, stopped) = self.stream(ctx, &mut run, &mut msgs, &sid, true).await?;
                 reasoning = r.clone();
                 shown.push_str(&content);
                 thinking.push_str(&r);
+                if stopped {
+                    ctx.stopped = true;
+                    break;
+                }
                 if calls.is_empty() {
                     break;
                 }
@@ -626,9 +702,22 @@ impl Router {
                     "tool_calls": calls.iter().map(|(id, name, args)| json!({"id": id, "type": "function",
                         "function": {"name": name, "arguments": if args.is_empty() { "{}" } else { args }}})).collect::<Vec<_>>()}));
                 for (id, name, args) in &calls {
+                    // 停下以后后面的工具不再调（msgs 不存库，库里只存最后那条文字回复，不会留下没有结果的 tool_call）
+                    if ctx.stop.is_cancelled() {
+                        ctx.stopped = true;
+                        break;
+                    }
                     let a: Value = serde_json::from_str(if args.is_empty() { "{}" } else { args }).unwrap_or(json!({}));
                     let a = if a.is_object() { a } else { json!({}) };
-                    let out = self.call_tool(ctx, name, a).await;
+                    let out = if stoppable(name) {
+                        let stop = ctx.stop.clone();
+                        tokio::select! {
+                            o = self.call_tool(ctx, name, a) => o,
+                            _ = stop.cancelled() => Out::Text("（用户停止了回复，没等这个工具的结果）".into()),
+                        }
+                    } else {
+                        self.call_tool(ctx, name, a).await
+                    };
                     let text = match out {
                         Out::Text(s) => s,
                         Out::Shot(s, png) => {
@@ -646,6 +735,10 @@ impl Router {
                     let text = crate::secrets::redact(&text); // 保险库的值不给模型（secrets.rs）
                     msgs.push(json!({"role": "tool", "tool_call_id": id, "content": text}));
                 }
+                if ctx.stop.is_cancelled() {
+                    ctx.stopped = true;
+                    break;
+                }
                 if let Some((png, cap, coords)) = shots.last() {
                     msgs.push(ctools::image_message(png, cap.as_deref(), *coords));
                     shots.clear();
@@ -655,9 +748,10 @@ impl Router {
                     self.emit(json!({"type": "stream", "sid": sid, "delta": "\n\n"}), Some(cid));
                 }
             }
-            if shown.trim().is_empty() {
+            if shown.trim().is_empty() && !ctx.stopped {
                 msgs.push(json!({"role": "user", "content": "（系统：这一轮能调用工具的次数用完了。现在不要再调用任何工具，直接用文字告诉用户做到哪一步了；没做完的，告诉用户下一条消息里你会派任务接着做。）"}));
-                let (content, r, _) = self.stream(ctx, &mut run, &mut msgs, &sid, false).await?;
+                let (content, r, _, stopped) = self.stream(ctx, &mut run, &mut msgs, &sid, false).await?;
+                ctx.stopped |= stopped;
                 shown = content;
                 thinking.push_str(&r);
                 reasoning = r;
@@ -671,6 +765,9 @@ impl Router {
         let mut meta = json!({"reasoning": reasoning, "thinking": thinking, "thought_s": py::round_n(py::now() - started, 1), "sid": sid, "tasks": ctx.turn_tasks});
         if let Some(n) = run.note() {
             meta["switched"] = n; // 这一轮换过模型：回复下面一句小字
+        }
+        if ctx.stopped {
+            meta["stopped"] = json!(true);
         }
         let files = ctx.files.lock().clone();
         if !files.is_empty() {

@@ -32,6 +32,3 @@
   .pal-foot { display: none; }
   .pal-bot { max-width: 96px; }
 }
-/* 从搜索结果跳到的那条消息：底色闪一下再退掉（Chat.tsx 跳到消息时加上 .msg-hit） */
-@keyframes msg-hit { 0%, 40% { background: var(--info-bg); } 100% { background: transparent; } }
-.msg.msg-hit { animation: msg-hit 2.4s ease-out; border-radius: var(--r-lg); }

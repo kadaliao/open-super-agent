@@ -304,6 +304,25 @@ def test_document_text_without_computer(srv, fake, tg, channel):
     assert any("出差报销：机票一千二百元。" in str(m["content"]) for m in body["messages"])
 
 
+def test_stop_reply_through_telegram(srv, fake, tg, channel):
+    """/stop 也停下正在写的回复：写出来的半截照发，标着“已停止”"""
+    from fakellm_http import Slow
+    bot = channel["bot"]
+    n0 = len(fake.bodies("router", "Tele"))
+    fake.script("router:Tele", Slow(["一段。", "二段。", "三段。", "四段。", "五段。", "六段。", "七段。", "八段。"], gap=0.4))
+    tg.say(OWNER, "慢慢说")
+    until(lambda: len(fake.bodies("router", "Tele")) > n0, what="请求发到模型")
+    time.sleep(0.6)
+    tg.say(OWNER, "/stop")
+    until(lambda: "已停止回复。" in tg.texts(OWNER), what="/stop 的回答")
+    sent = until(lambda: [t for t in tg.texts(OWNER) if "一段。" in t and "已停止" in t], what="半截回复发过来")[0]
+    assert "八段。" not in sent
+    m = srv.find(bot["chat_id"], role="assistant")[-1]
+    assert m["meta"]["stopped"] and "八段。" not in m["content"]
+    tg.say(OWNER, "/stop")
+    until(lambda: "现在没有正在写的回复，也没有正在做的任务。" in tg.texts(OWNER), what="没东西可停")
+
+
 def test_approval_button(srv, fake, tg, channel):
     until(lambda: any(a["name"] == "demo" and a.get("state") == "connected" for a in srv.get("/api/apps")["apps"]),
           timeout=30, what="假应用连上")

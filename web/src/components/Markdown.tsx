@@ -6,9 +6,21 @@ import { t } from '../i18n'
 import { AUDIO, VIDEO, canPreview, openImage } from './Media'
 import { LinkEmbed, MAX_EMBEDS, isMedia, parseEmbed } from './Embeds'
 import { PageEmbed } from './Applet'
+import MermaidBlock from './Mermaid'
 
+// 代码块里的字（hast 节点）
+const textOf = (n: any): string => n?.type === 'text' ? n.value : (n?.children || []).map(textOf).join('')
+
+// ```mermaid 画成图（Mermaid.tsx，按需加载）；流式输出时（LiveCode）照常显示代码，写完了再画
 function CodeBlock(props: any) {
-  const { children, ...rest } = props
+  const code = props.node?.children?.[0]
+  const cls = code?.properties?.className
+  if (Array.isArray(cls) && cls.includes('language-mermaid')) return <MermaidBlock code={textOf(code)} source={<LiveCode {...props} />} />
+  return <LiveCode {...props} />
+}
+
+function LiveCode(props: any) {
+  const { children, node: _n, ...rest } = props
   const copy = (e: React.MouseEvent) => {
     const pre = (e.currentTarget as HTMLElement).parentElement?.querySelector('code')
     navigator.clipboard?.writeText(pre?.textContent || '')
@@ -141,12 +153,17 @@ function Table({ node, ...p }: any) {
   return <div className={'md-table' + more} ref={box} onScroll={check}><table {...p} /></div>
 }
 
+// 两套固定的组件表（不每次新建，memo 才管用）：流式输出时代码块不画 Mermaid
+const COMPONENTS = { pre: CodeBlock, a: Link, img: Img, p: Para, table: Table }
+const LIVE_COMPONENTS = { ...COMPONENTS, pre: LiveCode }
+
 // embeds：链接展开成卡片、播放器（对话里说完的消息才开；流式输出、资料库、任务过程里不开）
-const Markdown = memo(function Markdown({ text, embeds }: { text: string; embeds?: boolean }) {
+// live：正在流式输出（Mermaid 不画）
+const Markdown = memo(function Markdown({ text, embeds, live }: { text: string; embeds?: boolean; live?: boolean }) {
   return (
     <div className="md">
       <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }], brTags]} rehypePlugins={[[rehypeHighlight, { ignoreMissing: true }], ...(embeds ? [markEmbeds] : [])]}
-        components={{ pre: CodeBlock, a: Link, img: Img, p: Para, table: Table }}>
+        components={live ? LIVE_COMPONENTS : COMPONENTS}>
         {text}
       </ReactMarkdown>
     </div>

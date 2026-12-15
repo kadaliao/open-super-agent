@@ -20,6 +20,8 @@ import './Proactive'   // 到点的提醒卡、每日简报（registerCard 登�
 import { HeadStatus, names, role } from './BotStatus'
 import { ModelNote } from './ModelFallbacks'
 import type { AppView } from '../mcpapp'
+import { MoreMenu, QuoteBlock, QuotePopover, canSpeak, flash, quotable, quoteInto, speak, speakable, useDraftFrom, useSpeaking, type MenuItem } from './ChatTools'
+import { draftKey } from '../drafts'
 
 // 已处理的卡片收成的一行：前面一个对勾或叉
 const mark = (ok: boolean) => <Icon name={ok ? 'check' : 'x'} size={14} className="lead" />
@@ -198,19 +200,41 @@ function day(ts: number) {
   return d.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
 }
 
+// 引用整条、朗读：消息的“⋯”菜单里都有。where：引用交给哪个输入框（主对话里给了 reply，讨论串里没给）
+function useMsgTools(m: Message, who: string, text: string, reply?: Reply) {
+  const speaking = useSpeaking() === m.id
+  const quote: MenuItem = { label: t('引用'), run: () => quoteInto(reply ? 'main' : 'thread', { message_id: m.id, name: who, text: speakable(text).slice(0, 1000) || text.slice(0, 1000) }) }
+  const read: MenuItem = { label: t('朗读'), run: () => speak(m.id, text), hidden: !canSpeak || speaking || !speakable(text) }
+  // 正在念的那条：“停止朗读”露在外面
+  const stopRead = speaking ? <button className="ghost-btn speaking" onClick={() => speak(m.id, text)}>{t('停止朗读')}</button> : null
+  return { quote, read, stopRead }
+}
+
+// 停下的回复后面标一句
+const Stopped = ({ m }: { m: Message }) => m.meta.stopped ? <div className="stopped-tag">{t('已停止')}</div> : null
+
 function BotMessage({ bot, m, children, showName, reply }: { bot?: Bot; m: Message; children?: React.ReactNode; showName?: boolean; reply?: Reply }) {
+  const who = bot?.name || 'Bot'
+  const { quote, read, stopRead } = useMsgTools(m, who, m.content, reply)
+  const draft = useDraftFrom(m)
+  const said = !!m.content.trim()
   return (
-    <div className="msg bot" data-message-id={m.id}>
+    <div className="msg bot" {...quotable(m, who)}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
         <Thinking text={m.meta.thinking} seconds={m.meta.thought_s} />
-        <Markdown text={m.content} embeds />
+        {said && <Markdown text={m.content} embeds />}
+        <Stopped m={m} />
         <Attachments items={m.meta.attachments} />
         <ModelNote m={m} />
         {children}
         <ThreadLink m={m} reply={reply} />
-        <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={m.content} /><ReplyBtn m={m} reply={reply} /></div>
+        <div className="msg-actions"><span>{stamp(m.ts)}</span>{said && <CopyBtn text={m.content} />}<ReplyBtn m={m} reply={reply} />{stopRead}
+          {draft.busy && <span className="busy-note">{draft.busy === 'skill' ? t('正在起草技能…') : t('正在起草定时任务…')}</span>}
+          <MoreMenu items={[{ ...quote, hidden: !said }, read,
+            { label: t('做成技能'), run: () => draft.run('skill'), hidden: !!draft.busy || !bot },
+            { label: t('做成定时任务'), run: () => draft.run('routine'), hidden: !!draft.busy || !bot }]} /></div>
       </div>
     </div>
   )
@@ -365,8 +389,10 @@ function ResultMessage({ bot, m, goal, showName, reply }: { bot?: Bot; m: Messag
   const taskId = taskKind(m).taskId
   const round: number = m.meta.round || 1   // 做完以后又接着做出来的：第几轮
   const can = useStore(s => (taskId ? s.tasks[taskId]?.can_continue : undefined))   // 明确不能接着说的不给“接着说”
+  const who = bot?.name || 'Bot'
+  const { quote, read, stopRead } = useMsgTools(m, who, text, reply)
   return (
-    <div className="msg bot" data-message-id={m.id}>
+    <div className="msg bot" {...quotable(m, who)}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -384,7 +410,7 @@ function ResultMessage({ bot, m, goal, showName, reply }: { bot?: Bot; m: Messag
           {status === 'done' && <SavePageBtn bot={bot} text={text} goal={goal} taskId={taskId} />}
           {taskId && can !== false && <button className="ghost-btn" title={t('给这个任务再说一句，它会带着这句话接着做')} onClick={() => showTask(taskId, true)}>{t('接着说')}</button>}
           {taskId && <button className="ghost-btn" onClick={() => showTask(taskId)}>{t('查看过程')}</button>}
-          <ReplyBtn m={m} reply={reply} /></div>
+          <ReplyBtn m={m} reply={reply} />{stopRead}<MoreMenu items={[quote, read]} /></div>
       </div>
     </div>
   )
@@ -757,8 +783,10 @@ function DmLine({ m, from, to, here }: { m: Message; from?: Bot; to?: Bot; here:
 function DmReply({ m, bot, to, reply }: { m: Message; bot?: Bot; to?: Bot; reply?: Reply }) {
   const [open, setOpen] = useState(m.content.length < 1800)
   const bad = m.meta.status && m.meta.status !== 'done'
+  const who = bot?.name || t('已删除的 Bot')
+  const { quote, read, stopRead } = useMsgTools(m, who, m.content, reply)
   return (
-    <div className="msg bot" data-message-id={m.id}>
+    <div className="msg bot" {...quotable(m, who)}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <div className="speaker">{bot?.name || t('已删除的 Bot')}</div>
@@ -769,7 +797,7 @@ function DmReply({ m, bot, to, reply }: { m: Message; bot?: Bot; to?: Bot; reply
         <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={m.content} />
           {bot && <button className="ghost-btn" onClick={() => openChat(bot.chat_id)}>{t('去 {name} 的私聊', { name: bot.name })}</button>}
           {m.meta.task_id && <button className="ghost-btn" onClick={() => showTask(m.meta.task_id)}>{t('查看过程')}</button>}
-          <ReplyBtn m={m} reply={reply} /></div>
+          <ReplyBtn m={m} reply={reply} />{stopRead}<MoreMenu items={[quote, read]} /></div>
       </div>
     </div>
   )
@@ -822,8 +850,9 @@ export function MessageList({ chat, list, reply, since }: { chat: ChatT; list: M
       // “[附件] 路径”这几行不显示，换成缩略图和文件卡片
       const { text, items } = splitMarks(m.content, m.meta.attachments)
       return (
-        <div key={m.id} className="msg user" data-message-id={m.id}>
+        <div key={m.id} className="msg user" {...quotable(m, '')}>
           <div className="user-col">
+            {m.meta.quote?.text && <QuoteBlock q={m.meta.quote} chatId={chat.id} />}
             {items.length > 0 && <Attachments items={items} />}
             {(text || !items.length) && <div className="user-line">{m.meta.via && <span className="via">{VIA[m.meta.via] || m.meta.via}</span>}
               {m.meta.applet?.app ? <span className="via">{t('来自应用 @{name} 的界面', { name: m.meta.applet.app })}</span>
@@ -833,11 +862,12 @@ export function MessageList({ chat, list, reply, since }: { chat: ChatT; list: M
             {m.meta.need_id && <div className="user-need"><NeedTag id={m.meta.need_id} from /></div>}
             {text && textEmbeds(text).map(u => <div key={u} className="user-embed"><LinkEmbed href={u} fallback={null} /></div>)}
             <ThreadLink m={m} reply={reply} />
-            {reply && <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={text || m.content} /><ReplyBtn m={m} reply={reply} /></div>}
+            {reply && <div className="msg-actions"><span>{stamp(m.ts)}</span><CopyBtn text={text || m.content} /><ReplyBtn m={m} reply={reply} />
+              {text && <MoreMenu items={[{ label: t('引用'), run: () => quoteInto('main', { message_id: m.id, name: '', text: text.slice(0, 1000) }) }]} />}</div>}
           </div>
         </div>)
     }
-    if (m.role === 'assistant') return m.content || m.meta.tasks?.length ? (
+    if (m.role === 'assistant') return m.content || m.meta.tasks?.length || m.meta.stopped ? (
       <BotMessage key={m.id} bot={speaker(m)} m={m} showName={group} reply={reply}>
         {(m.meta.tasks || []).map(task)}
       </BotMessage>) : null
@@ -901,7 +931,7 @@ export function StreamMessage({ chat, chatId }: { chat: ChatT; chatId: number })
       <div className="msg-body">
         <Speaker bot={who} show={chat.kind === 'group'} />
         <Thinking text={stream.thinking} live={!stream.text} seconds={(Date.now() - stream.started) / 1000} />
-        {stream.text ? <Markdown text={stream.text + ' ▍'} /> : !stream.thinking && <div className="typing"><i /><i /><i /></div>}
+        {stream.text ? <Markdown text={stream.text + ' ▍'} live /> : !stream.thinking && <div className="typing"><i /><i /><i /></div>}
       </div>
     </div>
   )
@@ -939,6 +969,15 @@ export function PendingApprovals({ here, from }: { here: (a: Approval) => boolea
   </>
 }
 
+// 消息画完以后又变高了（Mermaid 图画好）：本来在最底下的，跟着滚到底
+export function useStickOnGrow(scroller: React.RefObject<HTMLDivElement | null>, stick: React.MutableRefObject<boolean>) {
+  useEffect(() => {
+    const h = () => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight }
+    window.addEventListener('osa-grew', h)
+    return () => window.removeEventListener('osa-grew', h)
+  }, [scroller, stick])
+}
+
 // 主对话和讨论串各有滚动面板。消息渲染、输入框自动聚焦之后，再把焦点交给原卡片。
 export function useMessageTarget(chatId: number | null | undefined, scroller: React.RefObject<HTMLDivElement | null>, stick: React.MutableRefObject<boolean>) {
   const target = useStore(s => s.messageTarget?.chat === chatId ? s.messageTarget : null)
@@ -948,7 +987,7 @@ export function useMessageTarget(chatId: number | null | undefined, scroller: Re
     const card = el.querySelector<HTMLElement>(`[data-message-id="${target.messageId}"]`)
     if (!card) return
     card.focus({ preventScroll: true })
-    card.classList.add('msg-hit')   // 搜索结果跳过来：闪一下（Palette.css）
+    flash(card)
     const inset = Math.max(0, (el.clientHeight - card.offsetHeight) / 2)
     el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - inset
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -995,6 +1034,7 @@ export default function Chat({ onToggleDetails }: { onToggleDetails: () => void 
     lastSeen.current = { chat: active, id: last }
   }, [messages, stream?.text, stream?.thinking, floating])
   useEffect(() => { stick.current = true; setBelow(0) }, [active])
+  useStickOnGrow(scroller, stick)
   useMessageTarget(active, scroller, stick)
 
   const onScroll = () => {
@@ -1072,8 +1112,9 @@ export default function Chat({ onToggleDetails }: { onToggleDetails: () => void 
           {below > 0 && <button className="new-below" onClick={toBottom}><Icon name="chevron" size={14} />{t('{n} 条新消息', { n: below })}</button>}
         </div>
       </div>
+      <QuotePopover root={scroller} where="main" />
       <SetupHint />
-      <Composer chatId={active} bot={bot} members={group ? members : []}
+      <Composer chatId={active} bot={bot} members={group ? members : []} draft={draftKey(active)}
         busy={stream ? (group ? botOf(stream.bot_id)?.name || t('有人') : bot!.name) : ''} />
     </main>
   )

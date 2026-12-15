@@ -16,6 +16,7 @@ import { ToastHost, useToast } from './settingsKit'
 import { bubblePref, canSetTheme, setBubblePref, setThemePref, themePref, type BubblePref, type ThemePref } from '../theme'
 import { ask } from './Dialog'
 import { useBack } from '../swipe'
+import { clearDrafts } from '../drafts'   // 退出登录时清掉没发出去的草稿
 
 // 设置：左边按类分组的导航，右边是这一页
 export const GROUPS: { name: string; items: [string, string, string][] }[] = [   // ⌘K 面板（Palette.tsx）也按它搜设置页
@@ -72,7 +73,7 @@ export default function Settings({ onClose, initial }: { onClose: () => void; in
             <BubbleSwitch />
             <LangSwitch />
             {!phone && desktop?.switchServer && <button className="set-item" onClick={() => desktop!.switchServer!()}><Icon name="server" />{t('切换服务器')}</button>}
-            {auth && <form method="post" action="/logout"><button className="set-item" type="submit"><Icon name="logout" />{t('退出登录')}</button></form>}
+            {auth && <form method="post" action="/logout" onSubmit={clearDrafts}><button className="set-item" type="submit"><Icon name="logout" />{t('退出登录')}</button></form>}
           </nav>
           <div className="set-main">
             <div className="set-head">
