@@ -1797,5 +1797,14 @@
   "下一次会先试 {model}": "{model} will be tried first next time",
   "现在重试": "Retry now",
   "{from} {why}，这次用的是 {model}": "{from}: {why}. Used {model} instead",
-  "{model} 在冷却，到 {time}": "{model} is cooling down until {time}"
+  "{model} 在冷却，到 {time}": "{model} is cooling down until {time}",
+  "国内": "China",
+  "国际": "International",
+  "聚合平台": "Aggregators",
+  "找到了 {name}，{n} 个模型": ["Found {name}, {n} model", "Found {name}, {n} models"],
+  "找到了 {name}，还没有模型": "Found {name}, no models yet",
+  "已添加": "Added",
+  "添加中…": "Adding…",
+  "搜索服务商，比如 Kimi、Groq、本机": "Search providers, e.g. Kimi, Groq, local",
+  "没找到。列表里没有的选“其他”，任何兼容 OpenAI 接口的都能用。": "Nothing found. Pick “Other” for anything with an OpenAI-compatible API."
 }

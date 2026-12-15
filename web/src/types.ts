@@ -111,6 +111,8 @@ export type Provider = {
 }
 export type Preset = {
   id: string; title: string; base_url: string; color: string; desc: string; key_url?: string; embedding?: string; no_key?: boolean; note?: string
+  group?: 'cn' | 'intl' | 'hub' | 'local'   // 国内、国际、聚合平台、本机；“其他”没有
+  example?: string                          // 不列出模型的服务：选模型时填什么（note 里已经写了）
   models?: string[]   // 推荐的对话模型，前面的优先
 }
 // 单价是元 / 百万 token。source：config（config.yaml 手写）、models.dev（自动获取）、local（本机，免费）
@@ -123,6 +125,8 @@ export type ModelList = { name: string; ok: boolean; error: string; note: string
 export type Role = { provider: string; model: string; thinking?: boolean; reasoning_effort?: string; fallbacks?: { provider: string; model: string }[] }
 // 换下来正在冷却的模型（fallback.rs）：why 是 quota / rate / down / auth / missing，until 是 Unix 秒
 export type Cooling = { provider: string; model: string; why: string; reason: string; until: number; error: string }
+// 找到的本机模型服务（GET /api/providers/local）：added 是已经加过的服务名
+export type LocalFound = { id: string; title: string; preset: string; base_url: string; models: number; sample: string[]; added: string | null }
 export type Settings = {
   providers: Provider[]
   presets: Preset[]

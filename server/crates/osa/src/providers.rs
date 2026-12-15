@@ -43,6 +43,12 @@ pub fn presets() -> Vec<Value> {
                     p[k] = json!(t!(&s));
                 }
             }
+            // 不列出模型的服务：说清选模型时填什么
+            if let Some(m) = p["example"].as_str().filter(|m| !m.is_empty()).map(String::from)
+                && p["note"].is_null()
+            {
+                p["note"] = json!(t!("这个服务不列出模型，选模型时直接填名字，比如 {model}", model = m));
+            }
             p
         })
         .collect()

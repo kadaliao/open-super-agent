@@ -2022,62 +2022,24 @@
     "deepseek-flash",
     "deepseek-v4-flash"
    ],
-   "desc": "便宜，中文好；默认配置用它"
-  },
-  {
-   "id": "openai",
-   "title": "OpenAI",
-   "base_url": "https://api.openai.com/v1",
-   "color": "#111111",
-   "key_url": "https://platform.openai.com/api-keys",
-   "embedding": "text-embedding-3-small",
-   "models": [
-    "gpt-6.1-terra",
-    "gpt-6-sol",
-    "gpt-5.6-terra"
-   ],
-   "desc": "GPT 系列"
-  },
-  {
-   "id": "openrouter",
-   "title": "OpenRouter",
-   "base_url": "https://openrouter.ai/api/v1",
-   "color": "#6467f2",
-   "key_url": "https://openrouter.ai/settings/keys",
-   "models": [
-    "deepseek/deepseek-v4.1-flash",
-    "google/gemini-3.8-flash",
-    "openai/gpt-6.1-terra"
-   ],
-   "desc": "一个密钥用几百个模型"
-  },
-  {
-   "id": "siliconflow",
-   "title": "硅基流动",
-   "base_url": "https://api.siliconflow.cn/v1",
-   "color": "#7c3aed",
-   "key_url": "https://cloud.siliconflow.cn/account/ak",
-   "embedding": "BAAI/bge-m3",
-   "models": [
-    "zai-org/GLM-5.3-Flash",
-    "Qwen/Qwen3.8-27B",
-    "Pro/moonshotai/Kimi-K2.6"
-   ],
-   "desc": "开源模型多，有免费的 embedding"
+   "desc": "便宜，中文好；默认配置用它",
+   "group": "cn"
   },
   {
    "id": "dashscope",
    "title": "阿里云百炼",
    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
    "color": "#ff6a00",
-   "key_url": "https://bailian.console.aliyun.com/?apiKey=1",
+   "key_url": "https://bailian.console.aliyun.com/model/settings/api-key",
    "embedding": "text-embedding-v4",
    "models": [
     "qwen3.8-flash",
     "qwen3.7-plus",
     "qwen3.6-flash"
    ],
-   "desc": "通义千问"
+   "desc": "通义千问",
+   "example": "qwen-plus",
+   "group": "cn"
   },
   {
    "id": "zhipu",
@@ -2091,19 +2053,309 @@
     "glm-5v-turbo",
     "glm-4.6v"
    ],
-   "desc": "GLM 系列"
+   "desc": "GLM 系列",
+   "group": "cn"
   },
   {
    "id": "moonshot",
    "title": "Kimi",
    "base_url": "https://api.moonshot.cn/v1",
    "color": "#16191e",
-   "key_url": "https://platform.moonshot.cn/console/api-keys",
+   "key_url": "https://platform.kimi.com/console/api-keys",
    "models": [
     "kimi-k3",
     "kimi-k2.6"
    ],
-   "desc": "月之暗面"
+   "desc": "月之暗面",
+   "group": "cn"
+  },
+  {
+   "id": "siliconflow",
+   "title": "硅基流动",
+   "base_url": "https://api.siliconflow.cn/v1",
+   "color": "#7c3aed",
+   "key_url": "https://cloud.siliconflow.cn/account/ak",
+   "embedding": "BAAI/bge-m3",
+   "models": [
+    "zai-org/GLM-5.3-Flash",
+    "Qwen/Qwen3.8-27B",
+    "Pro/moonshotai/Kimi-K2.6"
+   ],
+   "desc": "开源模型多，有免费的 embedding",
+   "group": "cn"
+  },
+  {
+   "id": "volcengine",
+   "title": "火山方舟",
+   "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+   "color": "#1664ff",
+   "key_url": "https://ark.volcengine.com/region:cn-beijing/apiKey",
+   "desc": "豆包，字节跳动",
+   "group": "cn"
+  },
+  {
+   "id": "minimax",
+   "title": "MiniMax",
+   "base_url": "https://api.minimax.cn/v1",
+   "color": "#e2167e",
+   "key_url": "https://platform.minimax.cn/user-center/basic-information/interface-key",
+   "desc": "MiniMax 系列",
+   "example": "MiniMax-M4",
+   "group": "cn"
+  },
+  {
+   "id": "hunyuan",
+   "title": "腾讯混元",
+   "base_url": "https://tokenhub.tencentmaas.com/v1",
+   "color": "#0052d9",
+   "key_url": "https://console.cloud.tencent.com/tokenhub/apikey",
+   "desc": "腾讯的混元模型（TokenHub）",
+   "example": "hy4",
+   "group": "cn"
+  },
+  {
+   "id": "stepfun",
+   "title": "阶跃星辰",
+   "base_url": "https://api.stepfun.com/v1",
+   "color": "#0f62fe",
+   "key_url": "https://platform.stepfun.com/interface-key",
+   "desc": "Step 系列",
+   "group": "cn"
+  },
+  {
+   "id": "modelscope",
+   "title": "魔搭",
+   "base_url": "https://api-inference.modelscope.cn/v1",
+   "color": "#624aff",
+   "key_url": "https://modelscope.cn/my/myaccesstoken",
+   "desc": "开源模型每天有免费额度，要先绑阿里云账号",
+   "example": "Qwen/Qwen3.5-35B-A3B",
+   "group": "cn"
+  },
+  {
+   "id": "xfyun",
+   "title": "讯飞星火",
+   "base_url": "https://spark-api-open.xf-yun.com/v1",
+   "color": "#1a5cff",
+   "key_url": "https://console.xfyun.cn/services/cbm",
+   "desc": "API Key 填控制台里的 APIPassword",
+   "example": "4.0Ultra",
+   "group": "cn"
+  },
+  {
+   "id": "baichuan",
+   "title": "百川",
+   "base_url": "https://api.baichuan-ai.com/v1",
+   "color": "#f8a71f",
+   "key_url": "https://platform.baichuan-ai.com/console/apikey",
+   "desc": "Baichuan 系列",
+   "example": "Baichuan4-Turbo",
+   "group": "cn"
+  },
+  {
+   "id": "openai",
+   "title": "OpenAI",
+   "base_url": "https://api.openai.com/v1",
+   "color": "#111111",
+   "key_url": "https://platform.openai.com/api-keys",
+   "embedding": "text-embedding-3-small",
+   "models": [
+    "gpt-6.1-terra",
+    "gpt-6-sol",
+    "gpt-5.6-terra"
+   ],
+   "desc": "GPT 系列",
+   "group": "intl"
+  },
+  {
+   "id": "anthropic",
+   "title": "Anthropic",
+   "base_url": "https://api.anthropic.com/v1",
+   "color": "#d97757",
+   "key_url": "https://platform.claude.com/keys/api-keys",
+   "desc": "Claude 系列（兼容 OpenAI 的接口）",
+   "example": "claude-opus-5-5",
+   "group": "intl"
+  },
+  {
+   "id": "gemini",
+   "title": "Google Gemini",
+   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "color": "#4285f4",
+   "key_url": "https://aistudio.google.com/apikey",
+   "desc": "Gemini 系列",
+   "group": "intl"
+  },
+  {
+   "id": "xai",
+   "title": "xAI",
+   "base_url": "https://api.x.ai/v1",
+   "color": "#111111",
+   "key_url": "https://console.x.ai/team/default/api-keys",
+   "desc": "Grok 系列",
+   "group": "intl"
+  },
+  {
+   "id": "mistral",
+   "title": "Mistral",
+   "base_url": "https://api.mistral.ai/v1",
+   "color": "#fa520f",
+   "key_url": "https://console.mistral.ai/api-keys",
+   "desc": "Mistral 系列",
+   "group": "intl"
+  },
+  {
+   "id": "groq",
+   "title": "Groq",
+   "base_url": "https://api.groq.com/openai/v1",
+   "color": "#f55036",
+   "key_url": "https://console.groq.com/keys",
+   "desc": "开源模型，非常快",
+   "group": "intl"
+  },
+  {
+   "id": "together",
+   "title": "Together AI",
+   "base_url": "https://api.together.ai/v1",
+   "color": "#0f6fff",
+   "key_url": "https://api.together.ai/settings/projects/~current/api-keys",
+   "desc": "开源模型多",
+   "group": "intl"
+  },
+  {
+   "id": "fireworks",
+   "title": "Fireworks AI",
+   "base_url": "https://api.fireworks.ai/inference/v1",
+   "color": "#6720ff",
+   "key_url": "https://app.fireworks.ai/settings/users/api-keys",
+   "desc": "开源模型多",
+   "example": "accounts/fireworks/models/glm-5p3-flash",
+   "group": "intl"
+  },
+  {
+   "id": "perplexity",
+   "title": "Perplexity",
+   "base_url": "https://api.perplexity.ai/orchestrator/v1",
+   "color": "#20808d",
+   "key_url": "https://console.perplexity.ai/project/keys",
+   "desc": "自带联网搜索",
+   "group": "intl"
+  },
+  {
+   "id": "cerebras",
+   "title": "Cerebras",
+   "base_url": "https://api.cerebras.ai/v1",
+   "color": "#f05a28",
+   "key_url": "https://cloud.cerebras.ai",
+   "desc": "开源模型，非常快",
+   "group": "intl"
+  },
+  {
+   "id": "cohere",
+   "title": "Cohere",
+   "base_url": "https://api.cohere.ai/compatibility/v1",
+   "color": "#39594d",
+   "key_url": "https://dashboard.cohere.com/api-keys",
+   "desc": "Command 系列",
+   "example": "command-a-plus-05-2026",
+   "group": "intl"
+  },
+  {
+   "id": "nvidia",
+   "title": "NVIDIA NIM",
+   "base_url": "https://integrate.api.nvidia.com/v1",
+   "color": "#76b900",
+   "key_url": "https://build.nvidia.com/settings",
+   "desc": "开源模型，有免费额度",
+   "group": "intl"
+  },
+  {
+   "id": "moonshot_intl",
+   "title": "Kimi（国际）",
+   "base_url": "https://api.moonshot.ai/v1",
+   "color": "#16191e",
+   "key_url": "https://platform.kimi.ai/console/api-keys",
+   "desc": "Kimi 的国际站",
+   "group": "intl"
+  },
+  {
+   "id": "zai",
+   "title": "Z.ai",
+   "base_url": "https://api.z.ai/api/paas/v4",
+   "color": "#3859ff",
+   "key_url": "https://z.ai/manage-apikey/apikey-list",
+   "desc": "智谱的国际站",
+   "example": "glm-5.4",
+   "group": "intl"
+  },
+  {
+   "id": "dashscope_intl",
+   "title": "阿里云百炼（国际）",
+   "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+   "color": "#ff6a00",
+   "desc": "通义千问，新加坡",
+   "example": "qwen-plus",
+   "group": "intl"
+  },
+  {
+   "id": "minimax_intl",
+   "title": "MiniMax（国际）",
+   "base_url": "https://api.minimax.io/v1",
+   "color": "#e2167e",
+   "key_url": "https://platform.minimax.io/user-center/basic-information/interface-key",
+   "desc": "MiniMax 的国际站",
+   "example": "MiniMax-M4",
+   "group": "intl"
+  },
+  {
+   "id": "openrouter",
+   "title": "OpenRouter",
+   "base_url": "https://openrouter.ai/api/v1",
+   "color": "#6467f2",
+   "key_url": "https://openrouter.ai/settings/keys",
+   "models": [
+    "deepseek/deepseek-v4.1-flash",
+    "google/gemini-3.8-flash",
+    "openai/gpt-6.1-terra"
+   ],
+   "desc": "一个密钥用几百个模型",
+   "group": "hub"
+  },
+  {
+   "id": "aihubmix",
+   "title": "AiHubMix",
+   "base_url": "https://aihubmix.com/v1",
+   "color": "#2b6cf6",
+   "key_url": "https://console.aihubmix.com/workspaces/default/keys",
+   "desc": "一个密钥用各家的模型",
+   "example": "gpt-6.1-terra",
+   "group": "hub"
+  },
+  {
+   "id": "vercel",
+   "title": "Vercel AI Gateway",
+   "base_url": "https://ai-gateway.vercel.sh/v1",
+   "color": "#111111",
+   "desc": "一个密钥用各家的模型",
+   "note": "API Key 在 Vercel 控制台的 AI Gateway → API Keys 里建",
+   "group": "hub"
+  },
+  {
+   "id": "poe",
+   "title": "Poe",
+   "base_url": "https://api.poe.com/v1",
+   "color": "#5d5cde",
+   "key_url": "https://poe.com/api/keys",
+   "desc": "用 Poe 的积分调各家的模型",
+   "group": "hub"
+  },
+  {
+   "id": "ai302",
+   "title": "302.AI",
+   "base_url": "https://api.302.ai/v1",
+   "color": "#8e47f0",
+   "desc": "一个密钥用各家的模型",
+   "group": "hub"
   },
   {
    "id": "ollama",
@@ -2113,14 +2365,88 @@
    "no_key": true,
    "embedding": "nomic-embed-text",
    "desc": "本机跑的模型，不用密钥",
-   "note": "用 Docker 部署时，地址写 http://host.docker.internal:11434/v1"
+   "note": "用 Docker 部署时，地址写 http://host.docker.internal:11434/v1",
+   "group": "local"
+  },
+  {
+   "id": "lmstudio",
+   "title": "LM Studio",
+   "base_url": "http://localhost:1234/v1",
+   "color": "#4b5ae4",
+   "desc": "本机跑的模型，在 LM Studio 里打开本地服务",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "llamacpp",
+   "title": "llama.cpp",
+   "base_url": "http://localhost:8080/v1",
+   "color": "#5b5b63",
+   "desc": "llama-server 起的服务",
+   "no_key": true,
+   "note": "新版本 llama-server 默认端口是 9931，老版本是 8080，以你启动时显示的为准",
+   "group": "local"
+  },
+  {
+   "id": "vllm",
+   "title": "vLLM",
+   "base_url": "http://localhost:8000/v1",
+   "color": "#30a2ff",
+   "desc": "vllm serve 起的服务",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "omlx",
+   "title": "oMLX",
+   "base_url": "http://localhost:8000/v1",
+   "color": "#5b5b63",
+   "desc": "Mac 上用 MLX 跑的模型",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "magpie",
+   "title": "magpie",
+   "base_url": "http://localhost:3425/v1",
+   "color": "#5b5b63",
+   "desc": "本机的 magpie 网关：订阅、密钥、本机模型都在一处",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "jan",
+   "title": "Jan",
+   "base_url": "http://localhost:1337/v1",
+   "color": "#5b5b63",
+   "desc": "在 Jan 的设置里打开本地 API 服务",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "localai",
+   "title": "LocalAI",
+   "base_url": "http://localhost:8080/v1",
+   "color": "#5b5b63",
+   "desc": "LocalAI 起的服务",
+   "no_key": true,
+   "group": "local"
+  },
+  {
+   "id": "xinference",
+   "title": "Xinference",
+   "base_url": "http://localhost:9997/v1",
+   "color": "#5b5b63",
+   "desc": "Xinference 起的服务",
+   "no_key": true,
+   "group": "local"
   },
   {
    "id": "custom",
    "title": "其他",
    "base_url": "",
    "color": "#5b5b63",
-   "desc": "任何兼容 OpenAI 的接口：vLLM、LM Studio、one-api……"
+   "desc": "任何兼容 OpenAI 的接口：one-api、new-api、公司自己的服务……"
   }
  ],
  "botadmin_primary": [

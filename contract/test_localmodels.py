@@ -86,6 +86,20 @@ def test_add_found(lsrv, locals_):
     lsrv.delete(f"/api/providers/{r['name']}")
 
 
+def test_presets_grouped(lsrv):
+    ps = lsrv.get("/api/settings")["presets"]
+    ids = [p["id"] for p in ps]
+    assert len(ids) == len(set(ids)) and ids[0] == "deepseek" and ids[-1] == "custom"
+    assert {p.get("group") for p in ps} == {"cn", "intl", "hub", "local", None}
+    assert {"ollama", "lmstudio", "llamacpp", "vllm", "omlx", "magpie"} <= {p["id"] for p in ps if p.get("group") == "local"}
+    assert all(p["base_url"].startswith(("http://", "https://")) for p in ps if p["id"] != "custom")
+    assert not any("baidu" in json.dumps(p).lower() or "qianfan" in json.dumps(p).lower() for p in ps)
+    # 本机的不用密钥；能加上，名字按预设来
+    for p in ps:
+        if p.get("group") == "local":
+            assert p.get("no_key") is True, p["id"]
+
+
 @pytest.mark.parametrize("cfg,word", [({"security": {"demo": True}}, "演示"), ({"security": {"exec": "sandbox"}}, "锁")])
 def test_not_probed_when_locked(llm, locals_, cfg, word):
     s = Server(llm, env={"OSA_LOCAL_PORTS": ports_env(locals_)}, config=cfg)

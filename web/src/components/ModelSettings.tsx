@@ -10,6 +10,7 @@ import { ask } from './Dialog'
 import { imagePrice, type ImageModel } from './AvatarTools'
 import { isEnter } from '../keys'
 import { CoolingList, Fallbacks } from './ModelFallbacks'
+import { PresetPicker } from './ProviderPicker'
 
 // 设置 → 模型：先加模型服务（地址 + API Key），再给每项工作选模型
 
@@ -175,13 +176,7 @@ export function ProviderForm({ name, onDone, presetId, onBack, backLabel }: {
       <button className="back-link" onClick={() => onDone()}><Icon name="left" size={14} />{t('模型')}</button>
       <h3>{t('添加模型服务')}</h3>
       <p className="muted small">{t('选一个服务商。列表里没有的选“其他”，任何兼容 OpenAI 接口的都能用。')}</p>
-      <div className="preset-cards">
-        {s.presets.map(p => (
-          <button key={p.id} className="preset-card" onClick={() => pick(p)}>
-            <ProviderBadge preset={p.id} title={p.title} size={36} />
-            <span><b>{p.title}</b><span>{p.desc}</span></span>
-          </button>))}
-      </div>
+      <PresetPicker onPick={pick} onAdded={name => onDone(name)} />
     </div>
   )
 

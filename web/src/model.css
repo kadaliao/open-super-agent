@@ -1,4 +1,4 @@
-/* 模型这条线的样式：备用模型、冷却、换过模型的小字、Bot 的模型（ModelFallbacks / BotModels） */
+/* 模型这条线的样式：备用模型、冷却、换过模型的小字、Bot 的模型、选服务商（ModelFallbacks / BotModels / ProviderPicker） */
 
 /* 角色卡片里的备用模型 */
 .fb { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
@@ -31,6 +31,17 @@
 .bm-row .mp { width: 100%; }
 .bm-note { font-size: var(--fs-2); color: var(--warn); }
 .bot-models > p { margin: 0; }
+
+/* 选服务商：本机找到的、搜索、分组 */
+.pp { display: flex; flex-direction: column; gap: 12px; }
+.pp-search { position: relative; display: flex; align-items: center; color: var(--fg3); }
+.pp-search > .icon, .pp-search > svg { position: absolute; left: 11px; pointer-events: none; }
+.pp-search input { flex: 1; min-width: 0; padding-left: 32px; }
+.pp-group h4 { margin: 4px 0 8px; font-size: var(--fs-2); font-weight: 600; color: var(--fg3); text-transform: uppercase; letter-spacing: .02em; }
+.pp > p { margin: 0; }
+.local-found { display: flex; flex-direction: column; gap: 8px; }
+.local-card { border-color: color-mix(in srgb, var(--good) 40%, var(--line)); }
+.local-card .btn, .local-card .chip { flex: none; }
 
 @media (max-width: 720px) {
   .fb-row .mp { width: auto; flex: 1; min-width: 0; }
