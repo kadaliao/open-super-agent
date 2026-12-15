@@ -387,7 +387,7 @@ async fn run_calls(task: &Arc<Task>, log: &Log, calls: &[Value], env: &Value) ->
                     s.recent_calls.drain(..n - 6);
                 }
             }
-            steps.push(log.start("tool", &name, &py::head(&raw, 2000), "running"));
+            steps.push(log.start("tool", &name, &py::head(&crate::secrets::redact(&raw), 2000), "running"));
         }
         let sems: HashMap<String, Arc<Semaphore>> = if group.len() > 1 {
             lanes.iter().flatten().map(|(g, n)| (g.clone(), Arc::new(Semaphore::new(*n)))).collect()
@@ -409,8 +409,9 @@ async fn run_calls(task: &Arc<Task>, log: &Log, calls: &[Value], env: &Value) ->
                     Some(s) => Some(s.acquire().await),
                     None => None,
                 };
-                let (mut out, status) = call_tool(&task, &log, &step, &name, &raw, &env, &mut shots).await;
+                let (out, status) = call_tool(&task, &log, &step, &name, &raw, &env, &mut shots).await;
                 drop(_permit);
+                let mut out = crate::secrets::redact(&out); // 保险库的值不进任务过程、不给模型（secrets.rs）
                 if maybe_done(&out) && is_write(&name, &raw) {
                     out.push_str("\n（写操作超时或连接断了：这一步可能已经做成了。重做之前先用只读的办法查一下有没有做成。）");
                 }

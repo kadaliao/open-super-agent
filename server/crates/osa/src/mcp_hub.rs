@@ -14,6 +14,7 @@
 //! 配置里的值可以写 vault:名字 / env:名字（整个值），或在字符串里嵌 {vault:名字}，连接时才取明文。
 //!
 //! 每个应用跑在自己的后台任务里，停用时通知它退出。
+//! 应用中途提问（elicitation）、提示词模板（prompts）见 mcp_extras.rs：连接时交给它一个 Handler，工具调用带上是哪个任务调的。
 
 use crate::db::{self, RowExt};
 use crate::i18n::Later;
@@ -209,7 +210,7 @@ pub fn public() -> Vec<Value> {
             "headers": a["headers"].as_object().map(|h| h.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
             "oauth": py::truthy(&a["oauth"]), "deny": a.get("deny").cloned().unwrap_or(json!([])), "confirm": a.get("confirm").cloned().unwrap_or(json!("auto")),
             "enabled": a["enabled"], "status": status_text(&n), "state": st, "tools": tools, "connected": is_connected(&n),
-            "confirm_tools": confirm_tools,
+            "confirm_tools": confirm_tools, "prompts": crate::mcp_extras::prompts_of(&n),
         }));
     }
     out
@@ -416,8 +417,10 @@ fn make_run(
     Arc::new(move |c: Call| -> BoxFuture<'static, Out> {
         let (name, tool, full, ui, session, stop) = (name.clone(), tool.clone(), full.clone(), ui.clone(), session.clone(), stop.clone());
         Box::pin(async move {
-            let result = match session.call_tool(&tool, &c.args).await {
+            let origin = c.task.clone().map(|task| crate::mcp_client::Origin { task, tool: full.clone() });
+            let result = match session.call_tool_from(&tool, &c.args, origin.clone()).await {
                 Ok(r) => r,
+                Err(e @ McpError::UrlRequired { .. }) => return Out::Text(crate::mcp_extras::url_required(&name, &e, origin).await),
                 Err(e) => {
                     let recent = py::now() - ST.lock().reconnected.get(&name).copied().unwrap_or(0.0) < 60.0;
                     if !e.lost() || *stop.borrow() || recent {
@@ -464,7 +467,8 @@ async fn serve(
             return serve_builtin(&name, &a, &mut ready, &mut stop, wait_s, &mut connected).await;
         }
         let tr = transport(&name, &a).map_err(|e| (Later::new("连接失败：{error}", &[("error", json!(py::head(&e, 300)))]), false))?;
-        let session = Session::connect(tr, mcpapps::capability(), Duration::from_secs_f64(wait_s.max(1.0))).await.map_err(|e| match e {
+        let wait = Duration::from_secs_f64(wait_s.max(1.0));
+        let session = Session::connect_with(tr, mcpapps::capability(), wait, Some(crate::mcp_extras::handler(&name))).await.map_err(|e| match e {
             // OAuth 要用户登录授权（还没授权、授权过期、没完成、取消了）
             McpError::Unauthorized(m) if py::truthy(&a["oauth"]) => (Later::plain(&m), true),
             McpError::Transport(m) if m == "timeout" => (Later::plain("连接超时"), false),
@@ -519,6 +523,7 @@ async fn serve(
             }
             n += 1;
         }
+        crate::mcp_extras::load_prompts(&name, &session).await;
         let l = Later::new("已连接，{n} 个工具（{c} 个写操作默认要确认）", &[("n", json!(n)), ("c", json!(c))]);
         {
             let mut s = ST.lock();
@@ -561,6 +566,7 @@ async fn serve(
         }
     }
     mcpapps::forget(&name);
+    crate::mcp_extras::forget(&name);
     let _ = done.send(true);
     changed();
 }

@@ -13,6 +13,10 @@
 //! 后台任务（定时、webhook 触发的）的卡片超时按拒绝处理；对话里派的任务一直等用户。
 //! 卡片总是出现在 Bot 的私聊里；群聊里派的任务，群里只显示一条提示（origin_chat_id 是任务所在的对话）。
 //! 讨论串里派的任务：origin_chat_id 是讨论串所在的私聊或群聊，origin_thread 是讨论串（前端在讨论串里也显示卡片）。
+//! 带密钥的命令（卡片上有 secrets，见 secrets.rs）：只认绑定了密钥名的“总是允许”规则（secret:名字:computer_shell:前缀 *），
+//! 一般的 computer_shell:git * 管不到；没有“本次任务内”“N 分钟内”；后台任务连“总是允许”也不认，每次都问。
+//! 密钥卡片（kind: secret）和应用提问的卡片（kind: elicit）的回答走自己的接口（secrets.rs 的 answer），值不进 note；
+//! 别的路子（网页的 approve、聊天软件的按钮、Bot 的 resolve_approval）只能拒绝它们，不能“同意”。
 
 use crate::db::{self, RowExt};
 use crate::task::Task;
@@ -58,6 +62,17 @@ struct Grant {
 }
 
 static GRANTS: LazyLock<Mutex<Vec<Grant>>> = LazyLock::new(Default::default);
+/// 走自己的接口填好的回答（密钥卡片是 true，应用提问是表单内容），等卡片的那边取走
+static ANSWERS: LazyLock<Mutex<BTreeMap<i64, Value>>> = LazyLock::new(Default::default);
+
+/// 填答案的卡片（密钥、应用提问）
+fn answered_kind(item: &Value) -> bool {
+    matches!(item["kind"].as_str(), Some("secret" | "elicit"))
+}
+
+pub fn set_answer(aid: i64, v: Value) {
+    ANSWERS.lock().insert(aid, v);
+}
 pub static LAST_DONE: Mutex<f64> = Mutex::new(0.0);
 
 pub const DEFAULT_WORDS: [&str; 25] = [
@@ -204,6 +219,28 @@ fn asks(pattern: &str, tool: &str, value: Option<&str>) -> bool {
     false
 }
 
+/// 带密钥的命令要不要问：先问我的规则照常；只认 secret:名字:工具:前缀 这种规则，每个密钥都得有一条命中；后台任务一律问
+pub fn decide_secret(tool: &str, names: &[String], cmd: Option<&str>, background: bool) -> (bool, String) {
+    let rs = rules();
+    for r in &rs {
+        let p = r["pattern"].as_str().unwrap_or("");
+        if r["action"] == "ask" && !p.starts_with("secret:") && asks(p, tool, cmd) {
+            return (true, format!("规则「{p}」要求先问"));
+        }
+    }
+    if background || names.is_empty() {
+        return (true, "带密钥的命令每次都问".into());
+    }
+    let all = names.iter().all(|n| {
+        let head = format!("secret:{n}:");
+        rs.iter().any(|r| {
+            let p = r["pattern"].as_str().unwrap_or("");
+            r["action"] == "allow" && p.strip_prefix(&head).is_some_and(|rest| rest.contains(':') && hit(rest, tool, cmd, true))
+        })
+    });
+    if all { (false, "规则自动允许".into()) } else { (true, "带密钥的命令每次都问".into()) }
+}
+
 /// 返回 (是否要确认, 原因)
 pub fn decide(tool: &str, backend: Option<&str>, args: &Value) -> (bool, String) {
     let value = subject(tool, args);
@@ -330,14 +367,26 @@ pub async fn request(task: &Arc<Task>, tool: &str, args: &Value, req: Req<'_>) -
 
 /// 同上，卡片上多带几个字段（任务提问的 question、options），原样放进公开字段
 pub async fn request_with(task: &Arc<Task>, tool: &str, args: &Value, req: Req<'_>, extra: &Value) -> (bool, String, Value) {
+    let (ok, note, args, _) = request_full(task, tool, args, req, extra).await;
+    (ok, note, args)
+}
+
+/// 同上，再带回走自己的接口填好的回答（密钥卡片、应用提问，见 set_answer）
+pub async fn request_full(task: &Arc<Task>, tool: &str, args: &Value, req: Req<'_>, extra: &Value) -> (bool, String, Value, Option<Value>) {
     let kind = if req.kind.is_empty() { "approval" } else { req.kind };
     let limit = if req.limit == 0 { 3000 } else { req.limit };
     let value = subject(tool, args);
-    if kind == "approval" && !req.once && granted(&task.id_value(), tool, value.as_deref()) {
-        return (true, String::new(), args.clone());
+    let secrets = extra["secrets"].as_array().is_some_and(|a| !a.is_empty());
+    if kind == "approval" && !req.once && !secrets && granted(&task.id_value(), tool, value.as_deref()) {
+        return (true, String::new(), args.clone(), None);
     }
     let mut scopes = vec!["once"];
-    if kind == "approval" && !req.once {
+    if kind == "approval" && !req.once && secrets {
+        // 带密钥：只有绑定密钥名加命令前缀的“总是允许”，后台任务没有
+        if tool == SHELL && !first_word(value.as_deref()).is_empty() && !task.background {
+            scopes.push("always");
+        }
+    } else if kind == "approval" && !req.once {
         if task.fake_id.is_none() {
             scopes.push("task");
         }
@@ -362,7 +411,7 @@ pub async fn request_with(task: &Arc<Task>, tool: &str, args: &Value, req: Req<'
         item["mac_name"] = json!(task.mac_name);
     }
     item["goal"] = json!(py::head(&task.goal, 80));
-    item["args"] = json!(py::head(&py::dumps_indent(args, 1, false), limit));
+    item["args"] = json!(py::head(&crate::secrets::redact(&py::dumps_indent(args, 1, false)), limit));
     item["ts"] = json!(now);
     item["expires"] = match timeout {
         Some(t) => json!(now + t as f64),
@@ -407,8 +456,9 @@ pub async fn request_with(task: &Arc<Task>, tool: &str, args: &Value, req: Req<'
     };
     let args_after = PENDING.lock().get(&aid).map(|p| p.args.clone()).unwrap_or_else(|| args.clone());
     drop(guard);
+    let answer = ANSWERS.lock().remove(&aid);
     let (ok, note) = got.unwrap_or((false, "任务已取消".into()));
-    (ok, note, args_after)
+    (ok, note, args_after, answer)
 }
 
 pub fn resolve(aid: i64, ok: bool, note: &str, always: bool, edits: &Value, scope: Option<&str>, prefix: Option<&str>) -> String {
@@ -417,15 +467,27 @@ pub fn resolve(aid: i64, ok: bool, note: &str, always: bool, edits: &Value, scop
         return t!("没有待确认的请求 #{id}", id = aid);
     };
     let item = p.item.clone();
+    if ok && answered_kind(&item) && !ANSWERS.lock().contains_key(&aid) {
+        return if item["kind"] == "secret" { t!("密钥要在网页的卡片里填，不能在这里给") } else { t!("这个问题要在网页的卡片里回答") };
+    }
+    let secrets: Vec<String> =
+        item["secrets"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let sc = scope.map(String::from).unwrap_or_else(|| if always { "always".into() } else { "once".into() });
     let (mut scope, minutes) = scope_of(&item, ok, &sc);
+    if !secrets.is_empty() && scope != "always" {
+        scope = "once".into();
+    }
     let (pattern, shown) =
         if scope == "always" || scope == "minutes" { allow_pattern(&item, prefix) } else { (String::new(), String::new()) };
     if (scope == "always" || scope == "minutes") && pattern.is_empty() {
         scope = "once".into();
     }
     let tool = item["tool"].as_str().unwrap_or("").to_string();
-    if scope == "always" {
+    if scope == "always" && !secrets.is_empty() {
+        for n in &secrets {
+            let _ = add_rule(&format!("secret:{n}:{pattern}"), "allow", "在确认卡片上点了总是允许用这个密钥执行这个命令前缀");
+        }
+    } else if scope == "always" {
         let note =
             if tool == SHELL { "在确认卡片上点了总是允许这个命令前缀" } else { "在确认卡片上点了总是允许" };
         let _ = add_rule(&pattern, "allow", note);
@@ -453,7 +515,7 @@ pub fn resolve(aid: i64, ok: bool, note: &str, always: bool, edits: &Value, scop
     let mut ev = json!({"type": "approval", "id": aid, "chat_id": item["chat_id"], "status": if ok { "approved" } else { "rejected" },
                         "always": scope == "always", "scope": scope});
     if scope == "always" {
-        ev["rule"] = json!(pattern);
+        ev["rule"] = json!(if secrets.is_empty() { pattern.clone() } else { format!("secret:{}:{pattern}", secrets.join(",")) });
     }
     ev["edited"] = json!(edited);
     // 提问的回答、说不准那一步选了什么（done / stop）：带上，聊天软件和别的窗口才写得出“已回答：……”“已经做成了”
@@ -536,6 +598,19 @@ pub fn summary(bot_id: Option<i64>) -> String {
                     s += &format!("；选项：{}", opts.join(" / "));
                 }
                 return s;
+            }
+            if a["kind"] == "secret" {
+                return format!(
+                    "#{id}（任务 #{task}）在等用户在卡片的密码框里填密钥 {}（只能在网页的卡片里填，不要让用户发在对话里，也不能替用户同意）",
+                    py::str_of(&a["secret"]["name"])
+                );
+            }
+            if a["kind"] == "elicit" {
+                return format!(
+                    "#{id}（任务 #{task}）应用 @{} 在问用户：{}（要在网页的卡片里回答，不能替用户同意）",
+                    py::str_of(&a["elicit"]["app"]),
+                    py::head(a["elicit"]["message"].as_str().unwrap_or("").trim(), 300)
+                );
             }
             if a["doubt"].is_object() {
                 let d = &a["doubt"];

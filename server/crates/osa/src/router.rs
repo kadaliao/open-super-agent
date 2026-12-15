@@ -494,6 +494,9 @@ impl Router {
             }
             return s;
         }
+        if woke.kind == "secret" {
+            return woke.text.clone(); // 请用户填的密钥有结果了（secrets.rs）
+        }
         if woke.kind == "doc_comment" {
             return fmt(DOC_COMMENT_TURN, &[("prompt", &woke.text)]);
         }
@@ -624,6 +627,7 @@ impl Router {
                             s
                         }
                     };
+                    let text = crate::secrets::redact(&text); // 保险库的值不给模型（secrets.rs）
                     msgs.push(json!({"role": "tool", "tool_call_id": id, "content": text}));
                 }
                 if let Some((png, cap, coords)) = shots.last() {

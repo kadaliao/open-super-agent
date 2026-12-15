@@ -1,8 +1,15 @@
 //! MCP 客户端：JSON-RPC 走三种连接方式（stdio、Streamable HTTP、旧版 HTTP + SSE）。
 //! 只做 osa 用到的：initialize、tools/list（第一页，和 SDK 的 list_tools() 一样）、
-//! tools/call、resources/read。服务端反过来发的请求（ping 回 {}，roots / sampling / elicitation 回“不支持”）。
+//! tools/call、resources/read、prompts/list、prompts/get。服务端反过来发的请求：ping 回 {}；
+//! 连接时给了 Handler（应用，见 mcp_extras.rs）的，initialize 里声明 elicitation（form 和 url），elicitation/create 和通知交给它；
+//! roots / sampling 和没给 Handler 的回“不支持”。
+//! 服务端的提问要对得上是哪次工具调用问的：Streamable HTTP 上它在那次 tools/call 的回应流里，直接认；stdio 和旧版 SSE 没有这个信息，
+//! 只在这条连接上正好有一个工具调用在等结果时认它，没有或有好几个都对不上（交给 Handler 时 origin 是空的，由它拒绝）。
+//! 工具调用的 future 被丢掉（任务停了）时发 notifications/cancelled 告诉对方。
 
+use crate::task::Task;
 use futures::StreamExt;
+use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -26,7 +33,11 @@ pub enum McpError {
     Transport(String),
     /// 要登录授权（HTTP 401）
     Unauthorized(String),
+    /// 工具要用户先打开链接做完一件事（-32042 URLElicitationRequiredError），data 里是要打开的链接
+    UrlRequired { message: String, data: Value },
 }
+
+pub const URL_REQUIRED: i64 = -32042;
 
 impl std::fmt::Display for McpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -35,6 +46,7 @@ impl std::fmt::Display for McpError {
             McpError::Closed(m) => write!(f, "Connection closed{}", if m.is_empty() { String::new() } else { format!(": {m}") }),
             McpError::Transport(m) => f.write_str(m),
             McpError::Unauthorized(m) => f.write_str(m),
+            McpError::UrlRequired { message, .. } => f.write_str(message),
         }
     }
 }
@@ -46,6 +58,7 @@ impl McpError {
     pub fn lost(&self) -> bool {
         match self {
             McpError::Rpc { code, message } => *code == CONNECTION_CLOSED || message.contains("Session terminated"),
+            McpError::UrlRequired { .. } => false,
             _ => true,
         }
     }
@@ -53,10 +66,36 @@ impl McpError {
 
 type Pending = Arc<Mutex<HashMap<i64, oneshot::Sender<Result<Value, McpError>>>>>;
 
+/// 这次工具调用是谁发起的：哪个任务调的哪个工具（服务端中途提问时用来认）
+#[derive(Clone)]
+pub struct Origin {
+    pub task: Arc<Task>,
+    pub tool: String,
+}
+
+/// 服务端发来的请求或通知
+pub struct Incoming {
+    pub method: String,
+    pub params: Value,
+    /// 请求是哪次工具调用引起的；对不上是 None。通知总是 None
+    pub origin: Option<Origin>,
+}
+
+/// 处理服务端发来的请求（返回 result 或 (code, message)）和通知（返回值不用）
+pub type Handler = Arc<dyn Fn(Incoming) -> BoxFuture<'static, Result<Value, (i64, String)>> + Send + Sync>;
+
+/// 收消息的那几个后台任务共用的
+struct Inbox {
+    pending: Pending,
+    calls: Mutex<HashMap<i64, Origin>>,
+    handler: Option<Handler>,
+}
+
 /// 一条连接
 pub struct Session {
     next: AtomicI64,
     pending: Pending,
+    inbox: Arc<Inbox>,
     out: mpsc::UnboundedSender<Value>,
     closed: watch::Receiver<Option<String>>,
     pub server_info: Mutex<Value>,
@@ -93,7 +132,9 @@ pub trait Auth: Send + Sync {
     ) -> futures::future::BoxFuture<'_, Result<(), McpError>>;
 }
 
-fn handle_incoming(msg: Value, pending: &Pending, out: &mpsc::UnboundedSender<Value>) {
+/// related：这条消息是在哪个请求的回应流里来的（Streamable HTTP），别的连接方式是 None
+fn handle_incoming(msg: Value, inbox: &Arc<Inbox>, out: &mpsc::UnboundedSender<Value>, related: Option<i64>) {
+    let pending = &inbox.pending;
     let msgs = match msg {
         Value::Array(a) => a,
         m => vec![m],
@@ -102,21 +143,51 @@ fn handle_incoming(msg: Value, pending: &Pending, out: &mpsc::UnboundedSender<Va
         let has_method = m.get("method").is_some();
         let id = m.get("id").cloned().filter(|i| !i.is_null());
         if has_method {
+            let method = m["method"].as_str().unwrap_or("").to_string();
+            let params = m.get("params").cloned().unwrap_or(json!({}));
+            let Some(id) = id else {
+                // 通知
+                if let Some(h) = inbox.handler.clone() {
+                    tokio::spawn(async move {
+                        let _ = h(Incoming { method, params, origin: None }).await;
+                    });
+                }
+                continue;
+            };
             // 服务端发来的请求
-            if let Some(id) = id {
-                let method = m["method"].as_str().unwrap_or("");
+            let handler = inbox.handler.clone().filter(|_| method.starts_with("elicitation/"));
+            let Some(h) = handler else {
                 let reply = if method == "ping" {
                     json!({"jsonrpc": "2.0", "id": id, "result": {}})
                 } else {
                     json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("{method} not supported")}})
                 };
                 let _ = out.send(reply);
-            }
+                continue;
+            };
+            let origin = {
+                let calls = inbox.calls.lock();
+                match related {
+                    Some(r) => calls.get(&r).cloned(),
+                    None if calls.len() == 1 => calls.values().next().cloned(),
+                    None => None,
+                }
+            };
+            let out = out.clone();
+            tokio::spawn(async move {
+                let reply = match h(Incoming { method, params, origin }).await {
+                    Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
+                    Err((code, message)) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}),
+                };
+                let _ = out.send(reply);
+            });
             continue;
         }
         let Some(id) = id.and_then(|i| i.as_i64().or_else(|| i.as_str().and_then(|s| s.parse().ok()))) else { continue };
         if let Some(tx) = pending.lock().remove(&id) {
-            let r = if let Some(e) = m.get("error").filter(|e| !e.is_null()) {
+            let r = if let Some(e) = m.get("error").filter(|e| !e.is_null() && e["code"].as_i64() == Some(URL_REQUIRED)) {
+                Err(McpError::UrlRequired { message: e["message"].as_str().unwrap_or("").to_string(), data: e["data"].clone() })
+            } else if let Some(e) = m.get("error").filter(|e| !e.is_null()) {
                 Err(McpError::Rpc { code: e["code"].as_i64().unwrap_or(0), message: e["message"].as_str().unwrap_or("").to_string() })
             } else {
                 Ok(m.get("result").cloned().unwrap_or(json!({})))
@@ -163,9 +234,36 @@ fn sse_events(buf: &mut String) -> Vec<(String, String)> {
     out
 }
 
+/// 工具调用还没拿到结果就被丢掉（任务停了）：告诉对方取消，清掉登记
+struct CallGuard {
+    inbox: Arc<Inbox>,
+    out: mpsc::UnboundedSender<Value>,
+    id: i64,
+    done: bool,
+}
+
+impl Drop for CallGuard {
+    fn drop(&mut self) {
+        self.inbox.calls.lock().remove(&self.id);
+        if !self.done {
+            self.inbox.pending.lock().remove(&self.id);
+            let _ = self.out.send(
+                json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": self.id, "reason": "任务已停止"}}),
+            );
+        }
+    }
+}
+
 impl Session {
     pub async fn connect(t: Transport, extensions: Value, timeout: Duration) -> Result<Arc<Session>, McpError> {
+        Session::connect_with(t, extensions, timeout, None).await
+    }
+
+    /// handler：处理服务端的提问（elicitation）和通知；给了就在 initialize 里声明支持 elicitation
+    pub async fn connect_with(t: Transport, extensions: Value, timeout: Duration, handler: Option<Handler>) -> Result<Arc<Session>, McpError> {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let elicit = handler.is_some();
+        let inbox = Arc::new(Inbox { pending: pending.clone(), calls: Mutex::new(HashMap::new()), handler });
         let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Value>();
         let (closed_tx, closed_rx) = watch::channel::<Option<String>>(None);
         let mut tasks = vec![];
@@ -198,12 +296,13 @@ impl Session {
                     }
                 }));
                 let p = pending.clone();
+                let ib = inbox.clone();
                 let back = out_tx.clone();
                 tasks.push(tokio::spawn(async move {
                     let mut lines = BufReader::new(stdout).lines();
                     while let Ok(Some(line)) = lines.next_line().await {
                         if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                            handle_incoming(v, &p, &back);
+                            handle_incoming(v, &ib, &back, None);
                         }
                     }
                     let _ = closed_tx.send(Some(String::new()));
@@ -214,6 +313,7 @@ impl Session {
             Transport::Http { url, headers, auth } => {
                 let client = http_client(&headers)?;
                 let p = pending.clone();
+                let ib = inbox.clone();
                 let back = out_tx.clone();
                 let sid: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
                 let proto: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
@@ -297,7 +397,7 @@ impl Session {
                         }
                         let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
                         if ct.starts_with("text/event-stream") {
-                            let p2 = p.clone();
+                            let ib2 = ib.clone();
                             let back2 = back.clone();
                             let proto2 = proto.clone();
                             // 一个请求的回应在它自己的事件流里；读完再发下一个会卡住并行的调用，所以另起一个任务读
@@ -311,7 +411,7 @@ impl Session {
                                             if is_init && let Some(pv) = v["result"]["protocolVersion"].as_str() {
                                                 *proto2.lock() = Some(pv.to_string());
                                             }
-                                            handle_incoming(v, &p2, &back2);
+                                            handle_incoming(v, &ib2, &back2, id);
                                         }
                                     }
                                 }
@@ -325,7 +425,7 @@ impl Session {
                             if is_init && let Some(pv) = v["result"]["protocolVersion"].as_str() {
                                 *proto.lock() = Some(pv.to_string());
                             }
-                            handle_incoming(v, &p, &back);
+                            handle_incoming(v, &ib, &back, id);
                         }
                     }
                     let _ = closed_tx.send(Some(String::new()));
@@ -360,6 +460,7 @@ impl Session {
                 let base = r.url().clone();
                 let (ep_tx, ep_rx) = oneshot::channel::<String>();
                 let p = pending.clone();
+                let ib = inbox.clone();
                 let back = out_tx.clone();
                 tasks.push(tokio::spawn(async move {
                     let mut s = r.bytes_stream();
@@ -373,7 +474,7 @@ impl Session {
                                     let _ = tx.send(u.to_string());
                                 }
                             } else if let Ok(v) = serde_json::from_str::<Value>(&data) {
-                                handle_incoming(v, &p, &back);
+                                handle_incoming(v, &ib, &back, None);
                             }
                         }
                     }
@@ -415,6 +516,7 @@ impl Session {
         let s = Arc::new(Session {
             next: AtomicI64::new(0),
             pending,
+            inbox,
             out: out_tx,
             closed: closed_rx,
             server_info: Mutex::new(Value::Null),
@@ -423,7 +525,7 @@ impl Session {
         });
         let init = tokio::time::timeout(
             timeout,
-            s.request("initialize", json!({"protocolVersion": PROTOCOL, "capabilities": {"extensions": extensions}, "clientInfo": {"name": "mcp", "version": "0.1.0"}})),
+            s.request("initialize", json!({"protocolVersion": PROTOCOL, "capabilities": capabilities(extensions, elicit), "clientInfo": {"name": "mcp", "version": "0.1.0"}})),
         )
         .await
         .map_err(|_| McpError::Transport("timeout".into()))??;
@@ -438,6 +540,10 @@ impl Session {
 
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, McpError> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.request_id(id, method, params).await
+    }
+
+    async fn request_id(&self, id: i64, method: &str, params: Value) -> Result<Value, McpError> {
         let (tx, rx) = oneshot::channel();
         self.pending.lock().insert(id, tx);
         if self.closed.borrow().is_some() {
@@ -460,8 +566,48 @@ impl Session {
     }
 
     pub async fn call_tool(&self, name: &str, args: &Value) -> Result<Value, McpError> {
+        self.call_tool_from(name, args, None).await
+    }
+
+    /// 调工具，记下是谁调的（服务端中途提问时认得出来）。没拿到结果就被丢掉时告诉对方取消
+    pub async fn call_tool_from(&self, name: &str, args: &Value, origin: Option<Origin>) -> Result<Value, McpError> {
         let args = if args.is_object() { args.clone() } else { json!({}) };
-        self.request("tools/call", json!({"name": name, "arguments": args})).await
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        if let Some(o) = origin {
+            self.inbox.calls.lock().insert(id, o);
+        }
+        let mut guard = CallGuard { inbox: self.inbox.clone(), out: self.out.clone(), id, done: false };
+        let r = self.request_id(id, "tools/call", json!({"name": name, "arguments": args})).await;
+        guard.done = true;
+        r
+    }
+
+    /// 服务端在 initialize 里说了的能力
+    pub fn server_caps(&self) -> Value {
+        self.server_info.lock()["capabilities"].clone()
+    }
+
+    /// 应用提供的提示词模板（翻页最多 10 页）
+    pub async fn list_prompts(&self) -> Result<Vec<Value>, McpError> {
+        let mut out = vec![];
+        let mut cursor: Option<String> = None;
+        for _ in 0..10 {
+            let params = match &cursor {
+                Some(c) => json!({"cursor": c}),
+                None => json!({}),
+            };
+            let r = self.request("prompts/list", params).await?;
+            out.extend(r["prompts"].as_array().cloned().unwrap_or_default());
+            cursor = r["nextCursor"].as_str().filter(|c| !c.is_empty()).map(String::from);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn get_prompt(&self, name: &str, arguments: &Value) -> Result<Value, McpError> {
+        self.request("prompts/get", json!({"name": name, "arguments": arguments})).await
     }
 
     pub async fn read_resource(&self, uri: &str) -> Result<Value, McpError> {
@@ -488,6 +634,15 @@ impl Session {
             t.abort();
         }
     }
+}
+
+/// initialize 里的 capabilities
+fn capabilities(extensions: Value, elicit: bool) -> Value {
+    let mut c = json!({"extensions": extensions});
+    if elicit {
+        c["elicitation"] = json!({"form": {}, "url": {}});
+    }
+    c
 }
 
 fn http_client(headers: &HashMap<String, String>) -> Result<reqwest::Client, McpError> {

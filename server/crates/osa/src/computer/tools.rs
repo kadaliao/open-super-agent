@@ -125,7 +125,7 @@ pub fn schemas() -> Vec<Value> {
             out.push(fun(
                 "computer_shell",
                 &format!("在用户这台电脑上执行 shell 命令（工作目录是工作文件夹 {}）。每条命令都要用户确认。", c.workspace()),
-                json!({"cmd": {"type": "string"}, "timeout": shell_timeout_schema()}),
+                json!({"cmd": {"type": "string"}, "timeout": shell_timeout_schema(), "secrets": crate::secrets::param_schema()}),
                 json!(["cmd"]),
             ));
         } else if let Some((_, d)) = HOST_FILES.iter().find(|(n, _)| *n == name) {
@@ -320,7 +320,26 @@ async fn run(task: &Arc<Task>, c: &Arc<Computer>, name: &str, args: &Value, key:
             return Ok(("没有给要上传的文件路径".into(), None));
         }
     }
-    if let Some(refused) = confirm(task, c, name, &args, key).await {
+    // 带保险库密钥的终端命令：自己弹写明密钥的卡片（secrets::approve），不走一般的规则
+    let mut env: Vec<(String, String)> = vec![];
+    let names = if name == "computer_shell" { crate::secrets::names_of(&args["secrets"]) } else { Ok(vec![]) };
+    let names = match names {
+        Ok(n) => n,
+        Err(e) => return Ok((format!("没执行：{e}"), None)),
+    };
+    if !names.is_empty() {
+        if !super::base::secret_ok(c.kind()) {
+            return Ok((super::base::no_secret_here(), None));
+        }
+        if HOSTS.contains(&c.kind()) && !c.backend.shell_enabled() {
+            return Ok(("电脑操作失败：这台电脑的终端没有打开（电脑面板里可以打开）".into(), None));
+        }
+        let cmd = as_s(&a(&args, "cmd"));
+        match crate::secrets::approve(task, "computer_shell", &names, &json!({"命令": cmd}), Some(&cmd)).await {
+            Ok(e) => env = e,
+            Err(e) => return Ok((e, None)),
+        }
+    } else if let Some(refused) = confirm(task, c, name, &args, key).await {
         return Ok((refused, None));
     }
     if name == "browser_upload" {
@@ -392,7 +411,7 @@ async fn run(task: &Arc<Task>, c: &Arc<Computer>, name: &str, args: &Value, key:
                 return Err(ComputerError("KeyError: 'cmd'".into()));
             };
             let _g = watchdog::long_call(secs as f64);
-            return Ok((c.shell(&cmd, secs).await?.text(8000), None));
+            return Ok((c.shell_env(&cmd, secs, &env).await?.text(8000), None));
         }
         "computer_read_file" => {
             let data = c.read_bytes(&as_s(&a(&args, "path")), 1 << 20).await?;

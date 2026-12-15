@@ -48,6 +48,15 @@ impl From<String> for ComputerError {
 
 pub type R<T> = Result<T, ComputerError>;
 
+/// 这种电脑能不能带密钥执行命令（见 Computer::shell_env）
+pub fn secret_ok(kind: &str) -> bool {
+    matches!(kind, "local" | "host" | "mac")
+}
+
+pub fn no_secret_here() -> String {
+    "云电脑（Instabox）上不能带保险库的密钥执行命令：值要经过它的接口转交，看不到它怎么存。要用密钥的话请用户在 设置 → 电脑 换成 Docker 沙盒或本机电脑".into()
+}
+
 pub fn err<T>(s: impl Into<String>) -> R<T> {
     Err(ComputerError(s.into()))
 }
@@ -199,10 +208,11 @@ pub trait Backend: Send + Sync {
     async fn press(&self, c: &Computer, keys: &[String], as_human: bool) -> R<()> {
         c.press_sh(keys, as_human).await
     }
-    async fn shell(&self, c: &Computer, cmd: &str, timeout: i64) -> R<ExecResult> {
+    /// stdin：带密钥的命令把值从这里送进去（见 secrets.rs），平时是 None
+    async fn shell(&self, c: &Computer, cmd: &str, timeout: i64, stdin: Option<&str>) -> R<ExecResult> {
         self.start(c).await?;
         c.touch();
-        self.exec(c, cmd, timeout.clamp(1, SHELL_MAX_S), None).await
+        self.exec(c, cmd, timeout.clamp(1, SHELL_MAX_S), stdin).await
     }
     /// 界面上的画面（本机电脑没有 VNC，用截图代替）
     async fn peek(&self, _c: &Computer, _fmt: &str, _view: &str) -> R<Vec<u8>> {
@@ -531,7 +541,27 @@ impl Computer {
         self.backend.press(self, &ks, as_human).await
     }
     pub async fn shell(&self, cmd: &str, timeout: i64) -> R<ExecResult> {
-        self.backend.shell(self, cmd, timeout).await
+        self.backend.shell(self, cmd, timeout, None).await
+    }
+    /// 带密钥执行一条命令：值经标准输入送过去、在那头读进环境变量（secrets::wrap），不进命令行参数，也不落盘。
+    /// Instabox 的标准输入是放进发给它的 HTTP 请求、由它转交的，看不到它怎么存：不做
+    pub async fn shell_env(&self, cmd: &str, timeout: i64, env: &[(String, String)]) -> R<ExecResult> {
+        if env.is_empty() {
+            return self.shell(cmd, timeout).await;
+        }
+        if !secret_ok(self.kind()) {
+            return err(no_secret_here());
+        }
+        let (script, stdin) = crate::secrets::wrap(env, cmd);
+        let r = self.backend.shell(self, &script, timeout, Some(&stdin)).await?;
+        if crate::secrets::missed(r.exit_code, &r.stderr) {
+            return err(if self.kind() == "mac" {
+                format!("没执行：那台 Mac 没收到密钥（上面的 App 可能太旧，更新后再试）。{}", r.stderr.trim())
+            } else {
+                format!("没执行：电脑没收到密钥。{}", r.stderr.trim())
+            });
+        }
+        Ok(r)
     }
     pub async fn open_vnc(&self) -> R<Vnc> {
         self.backend.open_vnc(self).await

@@ -122,6 +122,12 @@ pub fn load() {
         reg("quick_code", |c| Box::pin(crate::sandbox::tool_quick(c)), None, Some(sandbox_quick));
         crate::taskstore::register(&CTX); // ask_user：任务问用户一个问题（schema 在 taskstore.rs）
         crate::sources::register(&CTX);
+        reg(
+            "request_secret",
+            |c| Box::pin(crate::secrets::tool_request(c)),
+            Some(|a| t!("等你填密钥：{name}", name = py::head(&arg_s(a, "name"), 40))),
+            None,
+        );
     });
 }
 
