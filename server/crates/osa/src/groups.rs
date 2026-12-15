@@ -161,9 +161,9 @@ pub fn note(chat_id: i64, text: &str) {
     message(chat_id, "task", &format!("[{text}]"), None, json!({"kind": "note"}));
 }
 
-pub async fn on_user(chat: &Value, text: &str, via: &str, attachments: &[Value]) {
+pub async fn on_user(chat: &Value, text: &str, via: &str, attachments: &[Value], extra: Value) {
     let cid = chat["id"].as_i64().unwrap_or(0);
-    let mut meta = json!({});
+    let mut meta = if extra.is_object() { extra } else { json!({}) };
     if !via.is_empty() {
         meta["via"] = json!(via);
     }

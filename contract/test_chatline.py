@@ -1,8 +1,10 @@
-"""对话里天天用的几样：停止回复。
+"""对话里天天用的几样：停止回复、引用。
 
 - 停止：流式输出中途停、连模型服务时停、两次工具调用之间停；写出来的留下、标“已停止”，下一轮 Bot 看得到；
   锁放开、排在后面的消息照常回答；群聊里后面排着的不说了；欠别的 Bot 的回信照样送（写明被停了）。
+- 引用：meta.quote {message_id, name, text}，别的对话的消息不认，模型看得到引用的是谁的哪句话。
 """
+import json
 import threading
 import time
 
@@ -148,3 +150,52 @@ def test_stopped_dm_reply_still_answers(srv, fake, ws):
     reply = until(lambda: srv.find(a["chat_id"], kind="dm_reply"), what="回信到 Asker")[0]
     assert reply["meta"].get("stopped") and "被用户停止了" in reply["content"] and "第一段。" in reply["content"]
     until(lambda: srv.find(a["chat_id"], role="assistant", text="它被停了"), what="Asker 收到回信后接着说")
+
+
+def test_quote(srv, fake, ws):
+    b = srv.make_bot("Quoter")
+    other = srv.make_bot("Other")
+    fake.script("router:Quoter", "北京今天晴，最高 12 度。", "说的是 12 度")
+    fake.script("router:Other", "别的对话里的话")
+    ws.say(other["chat_id"], "你好")
+    elsewhere = until(lambda: srv.find(other["chat_id"], role="assistant"), what="别的对话的回复")[0]
+    ws.say(b["chat_id"], "天气怎样")
+    said = until(lambda: srv.find(b["chat_id"], role="assistant"), what="回复")[0]
+    ws.say(b["chat_id"], "这个温度准吗", quote={"message_id": said["id"], "text": "最高 12 度", "name": "乱写的名字"})
+    until(lambda: len(srv.find(b["chat_id"], role="assistant")) >= 2, what="第二个回复")
+    u = srv.find(b["chat_id"], role="user", text="这个温度准吗")[0]
+    assert u["meta"]["quote"] == {"message_id": said["id"], "name": "Quoter", "text": "最高 12 度"}
+    body = fake.bodies("router", "Quoter")[-1]
+    last_user = [m for m in body["messages"] if m["role"] == "user"][-1]
+    text = last_user["content"] if isinstance(last_user["content"], str) else json.dumps(last_user["content"], ensure_ascii=False)
+    assert "引用了 Quoter" in text and "最高 12 度" in text
+    # 引用自己说的话：name 为空，模型看到的是“用户自己”
+    mine = srv.find(b["chat_id"], role="user", text="天气怎样")[0]
+    fake.script("router:Quoter", "嗯")
+    ws.say(b["chat_id"], "我刚才问的", quote={"message_id": mine["id"], "text": "天气怎样"})
+    until(lambda: srv.find(b["chat_id"], role="user", text="我刚才问的"), what="第三条")
+    assert srv.find(b["chat_id"], role="user", text="我刚才问的")[0]["meta"]["quote"]["name"] == ""
+    # 别的对话的消息、空的引用：不认，消息照常发出
+    fake.script("router:Quoter", "好", "好")
+    ws.say(b["chat_id"], "偷引用", quote={"message_id": elsewhere["id"], "text": "别的对话里的话"})
+    ws.say(b["chat_id"], "空引用", quote={"message_id": said["id"], "text": "   "})
+    u2 = until(lambda: srv.find(b["chat_id"], role="user", text="偷引用"), what="偷引用那条")[0]
+    u3 = until(lambda: srv.find(b["chat_id"], role="user", text="空引用"), what="空引用那条")[0]
+    assert "quote" not in u2["meta"] and "quote" not in u3["meta"]
+    # 很长的引用截短
+    fake.script("router:Quoter", "好")
+    ws.say(b["chat_id"], "长引用", quote={"message_id": said["id"], "text": "字" * 5000})
+    u4 = until(lambda: srv.find(b["chat_id"], role="user", text="长引用"), what="长引用那条")[0]
+    assert len(u4["meta"]["quote"]["text"]) == 1000
+    idle(srv)
+
+
+def test_quote_root_in_thread(srv, fake, ws):
+    b = srv.make_bot("ThreadQuote")
+    fake.script("router:ThreadQuote", "原话：周五开会", "收到")
+    ws.say(b["chat_id"], "提醒")
+    root = until(lambda: srv.find(b["chat_id"], role="assistant"), what="回复")[0]
+    th = srv.post(f"/api/chats/{b['chat_id']}/threads", {"root": root["id"]})
+    ws.say(th["id"], "几点？", quote={"message_id": root["id"], "text": "周五开会"})
+    u = until(lambda: srv.find(th["id"], role="user"), what="讨论串里的消息")[0]
+    assert u["meta"]["quote"]["message_id"] == root["id"]

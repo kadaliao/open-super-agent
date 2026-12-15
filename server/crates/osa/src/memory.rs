@@ -388,6 +388,9 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
             } else if py::truthy(ap) {
                 c = format!("（来自小应用「{}」）{c}", ap["title"].as_str().unwrap_or(""));
             }
+            if let Some(q) = quote_line(&meta["quote"]) {
+                c = format!("{q}\n{c}");
+            }
             if let Some(sp) = meta["skill_prompt"].as_str().filter(|s| !s.is_empty()) {
                 c = format!("{c}\n\n{sp}");
             }
@@ -400,6 +403,14 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
 
 /// 停下的回复后面给模型看的一句
 pub const STOPPED_NOTE: &str = "（这条回复写到这里被用户停止了，没有说完；用户没要求就不用接着说）";
+
+/// 用户引用了某条消息里的一段（meta.quote {message_id, name, text}）：给模型看是谁说的哪句话
+fn quote_line(q: &Value) -> Option<String> {
+    let text = q["text"].as_str().map(str::trim).filter(|t| !t.is_empty())?;
+    let name = q["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("用户自己");
+    let id = q["message_id"].as_i64().map(|i| format!("（#{i}）")).unwrap_or_default();
+    Some(format!("（用户引用了 {name}{id} 说的：「{}」）", defang(text)))
+}
 
 fn image_ids(meta: &Value, all: bool) -> String {
     meta["attachments"]
