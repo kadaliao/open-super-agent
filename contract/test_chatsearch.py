@@ -9,6 +9,8 @@ import io
 import sqlite3
 import subprocess
 import time
+
+import pytest
 import zipfile
 
 import docfiles
@@ -119,6 +121,8 @@ def test_backup_leaves_index_out(srv):
     assert "chat_fts" not in names and "chat_fts_upd" not in names and "messages" in names
 
 
+@pytest.mark.skipif(sqlite3.sqlite_version_info < (3, 43),
+                    reason="测试要用 Python 删掉索引，它的 SQLite 低于 3.43 不认 contentless_delete（服务自己带新版 SQLite，不受影响）")
 def test_old_database_gets_indexed(llm):
     """老版本的数据库（没有索引，已经有很多消息）：启动不卡，后台建好以后都能搜到。"""
     s = Server(llm)
