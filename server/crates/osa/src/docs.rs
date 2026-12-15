@@ -889,7 +889,7 @@ async fn sync_ws(Path(page): Path<String>, ws: WebSocketUpgrade, req: Request) -
             up.headers_mut().insert(k, v);
         }
     }
-    let upstream = match tokio_tungstenite::connect_async(up).await {
+    let upstream = match crate::netproxy::ws_connect(up, None).await {
         Ok((s, _)) => s,
         Err(e) => {
             tracing::warn!("文档：连协同编辑失败：{e}");
@@ -899,7 +899,7 @@ async fn sync_ws(Path(page): Path<String>, ws: WebSocketUpgrade, req: Request) -
     ws.on_upgrade(move |client| pump(client, upstream))
 }
 
-async fn pump(client: WebSocket, upstream: tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>) {
+async fn pump(client: WebSocket, upstream: crate::netproxy::WsStream) {
     use tokio_tungstenite::tungstenite::Message as TMsg;
     let (mut cw, mut cr) = client.split();
     let (mut uw, mut ur) = upstream.split();
