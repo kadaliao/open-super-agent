@@ -9,9 +9,9 @@ import io
 import sqlite3
 import subprocess
 import time
+import zipfile
 
 import pytest
-import zipfile
 
 import docfiles
 from conftest import ROOT, Server, until
