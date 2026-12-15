@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, loadSkills, openApps, setTeachDraft, showTask, useStore } from '../store'
+import { api, loadSkills, openApps, setRoutineDraft, setTeachDraft, showTask, useStore } from '../store'
 import type { Avatar, Bot, MarketSkill, Routine, RoutineRun, Skill, SkillDraft, Trigger } from '../types'
 import { lang, locale, t, tc, tn } from '../i18n'
 import { Icon, Logo } from '../icons'
@@ -53,8 +53,8 @@ export function SkillsPanel({ bot }: { bot: Bot }) {
   const [note, setNote] = useState('')
   const [err, setErr] = useState('')
   useEffect(() => { loadSkills(bot.id) }, [bot.id])
-  // 演示录完生成了草稿：直接打开编辑器让你审核
-  useEffect(() => { if (draft) setEdit({ ...draft.draft, source: 'teach' }) }, [draft])
+  // 演示录完生成了草稿、从回复起草了技能：直接打开编辑器让你审核（从回复起草的存成“对话里保存”）
+  useEffect(() => { if (draft) setEdit({ ...draft.draft, source: draft.from === 'reply' ? 'chat' : 'teach' }) }, [draft])
   const startTeach = async () => {
     setErr('')
     try { await api(`/api/bots/${bot.id}/teach/start`, { method: 'POST', body: { note } }); setTeaching(false); setNote('') }
@@ -230,11 +230,12 @@ function SkillEditor({ bot, skill: initial, steps, onDone }: { bot: Bot; skill: 
   const [err, setErr] = useState('')
   const [showSteps, setShowSteps] = useState(false)
   const fromTeach = skill.source === 'teach' && !skill.id
+  const fromReply = skill.source === 'chat' && !skill.id   // 从回复起草的（回复下面的“做成技能”）
   const draft = !skill.id ? skill.draft : undefined
   const save = async () => {
     try {
       // 导入的草稿把 frontmatter 里声明的应用一起存下；已有的技能不传 apps，保持原样
-      const data = { name, description: desc, body, shared, bot_id: bot.id, source: fromTeach ? 'teach' : draft ? 'import' : undefined, files,
+      const data = { name, description: desc, body, shared, bot_id: bot.id, source: fromTeach ? 'teach' : fromReply ? 'chat' : draft ? 'import' : undefined, files,
                      ...(draft ? { apps: draft.declared_apps } : {}) }
       if (skill.id) await api(`/api/skills/${skill.id}`, { method: 'PUT', body: data })
       else await api(`/api/bots/${bot.id}/skills`, { method: 'POST', body: data })
@@ -247,8 +248,9 @@ function SkillEditor({ bot, skill: initial, steps, onDone }: { bot: Bot; skill: 
   }
   return (
     <div>
-      <h4>{skill.id ? t('编辑技能') : fromTeach ? t('审核演示生成的技能') : draft ? t('审核导入的技能') : t('新建技能')}</h4>
+      <h4>{skill.id ? t('编辑技能') : fromTeach ? t('审核演示生成的技能') : fromReply ? t('审核起草的技能') : draft ? t('审核导入的技能') : t('新建技能')}</h4>
       {fromTeach && <p className="muted small">{t('{name} 根据你的演示写了下面的做法，还没保存。改好后保存，再在对话里输入 /名字 试一次。', { name: bot.name })}</p>}
+      {fromReply && <p className="muted small">{t('根据这一轮对话起草了下面的做法，还没保存。看一遍、改好后保存，再在对话里输入 /名字 试一次。')}</p>}
       {draft && <div className="skill-import-note">
         <p className="small">{t('技能是交给 {name} 照着做的说明，还没保存。先看一遍做法：别装来路不明的，也留意有没有让它把资料发到别处。', { name: bot.name })}</p>
         {draft.exists && name.trim() === draft.name && <p className="small warn">{t('已经有 /{name} 了，保存会替换掉原来的。想留着原来的就改个名字。', { name })}</p>}
@@ -271,7 +273,7 @@ function SkillEditor({ bot, skill: initial, steps, onDone }: { bot: Bot; skill: 
       {err && <div className="error-line">{err}</div>}
       <div className="row-actions">
         <button className="btn primary" onClick={save}>{t('保存')}</button>
-        <button className="btn" onClick={async () => (!(fromTeach || draft) || await ask(t('不保存这个草稿？'), { ok: t('不要了'), danger: true })) && onDone()}>{fromTeach || draft ? t('不要了') : t('返回')}</button>
+        <button className="btn" onClick={async () => (!(fromTeach || fromReply || draft) || await ask(t('不保存这个草稿？'), { ok: t('不要了'), danger: true })) && onDone()}>{fromTeach || fromReply || draft ? t('不要了') : t('返回')}</button>
         {skill.id && <button className="btn danger" onClick={del}>{t('删除')}</button>}
       </div>
       {skill.id && <ShareSkill skill={skill} onChange={s => setSkill({ ...skill, share_token: s.share_token })} />}
@@ -318,6 +320,9 @@ export function SharedSkill({ token }: { token: string }) {
 export function RoutinesPanel({ bot }: { bot: Bot }) {
   const [list, setList] = useState<Routine[] | null>(null)
   const [edit, setEdit] = useState<Partial<Routine> | null>(null)
+  // 从回复起草的定时任务：打开表单让你审核，看过、改过才保存
+  const drafted = useStore(s => (s.routineDraft?.bot_id === bot.id ? s.routineDraft : null))
+  useEffect(() => { if (drafted) setEdit(drafted.routine) }, [drafted])
   const [open, setOpen] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const load = () => api<Routine[]>(`/api/bots/${bot.id}/routines`).then(rs => setList(rs.filter(r => r.category !== 'event')))
@@ -331,7 +336,8 @@ export function RoutinesPanel({ bot }: { bot: Bot }) {
     setErr('')
     try { await api(`/api/routines/${r.id}/${action}`, { method: 'POST' }); load() } catch (e: any) { setErr(e.message) }
   }
-  if (edit) return <RoutineEditor bot={bot} routine={edit} onDone={() => { setEdit(null); load() }} />
+  if (edit) return <RoutineEditor bot={bot} routine={edit} drafted={!!drafted && edit === drafted.routine}
+    onDone={() => { setEdit(null); setRoutineDraft(null); load() }} />
   return (
     <div>
       <div className="section-head"><h4>{t('定时任务')}</h4><button className="btn" onClick={() => setEdit({})}><Icon name="plus" size={16} className="lead" />{t('新建')}</button></div>
@@ -392,7 +398,7 @@ const tomorrow = () => {
 
 type ScheduleKind = 'once' | 'daily' | 'monthly' | 'every'
 
-function RoutineEditor({ bot, routine, onDone }: { bot: Bot; routine: Partial<Routine>; onDone: () => void }) {
+function RoutineEditor({ bot, routine, drafted, onDone }: { bot: Bot; routine: Partial<Routine>; drafted?: boolean; onDone: () => void }) {
   const skills = useStore(s => s.skills[bot.id])
   useEffect(() => { if (!skills) loadSkills(bot.id) }, [bot.id])
   const t0: any = routine.trigger || { kind: 'daily', times: ['09:00'], days: [] }
@@ -425,7 +431,8 @@ function RoutineEditor({ bot, routine, onDone }: { bot: Bot; routine: Partial<Ro
   }
   return (
     <div>
-      <h4>{routine.id ? t('编辑定时任务') : t('新建定时任务')}</h4>
+      <h4>{routine.id ? t('编辑定时任务') : drafted ? t('审核起草的定时任务') : t('新建定时任务')}</h4>
+      {drafted && <p className="muted small">{t('根据这一轮对话起草的，还没保存。看看要做的事和时间对不对，改好后保存。')}</p>}
       <label className="field">{t('名字')}<input value={name} maxLength={40} placeholder={t('例如：早报')} onChange={e => setName(e.target.value)} /></label>
       <label className="field">{t('每次做什么')}<textarea rows={4} value={prompt} placeholder={t('例如：整理今天 AI 领域的 5 条新闻，附链接')} onChange={e => setPrompt(e.target.value)} /></label>
       <label className="field">{t('按技能做（可选）')}

@@ -88,6 +88,9 @@ export default function App() {
     return () => window.removeEventListener('osa-open-bot', h)
   }, [])
   useEffect(() => { if (draft) showBot(draft.bot_id, 'skills') }, [draft])
+  // 从回复起草的定时任务：打开这个 Bot 的“定时”，表单里是草稿
+  const routineDraft = useStore(s => s.routineDraft)
+  useEffect(() => { if (routineDraft) showBot(routineDraft.bot_id, 'routines') }, [routineDraft])
 
   // 桌面 App：点了系统通知，外壳告诉页面打开哪个对话（讨论串里的回复发来的是讨论串的 id）
   useEffect(() => {

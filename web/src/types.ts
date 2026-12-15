@@ -229,7 +229,12 @@ export type Page = {
   app?: { tools: string[]; chat: boolean } | null   // 小应用的清单（见 server 的 applets.rs），普通页面没有
 }
 export type Teach = { bot_id: number; started: number; note: string; max_s: number }
-export type TeachDraft = { bot_id: number; draft: { name: string; description: string; body: string }; steps: string[] }
+// from：reply 是从一条 Bot 回复起草的（回复下面的“做成技能”），存的时候算“对话里保存”；没有是演示录完生成的
+export type TeachDraft = { bot_id: number; draft: { name: string; description: string; body: string }; steps: string[]; from?: 'reply' }
+// 从一条 Bot 回复起草的定时任务（回复下面的“做成定时任务”）：打开定时任务表单，你看过、改过才保存
+export type RoutineDraft = { bot_id: number; routine: { name: string; prompt: string; trigger: Trigger } }
+// 引用：选中消息里的一段（或整条）。name 是谁说的（你说的是空），服务端按消息重新算
+export type Quote = { message_id: number; name: string; text: string }
 export type FileEntry ={ name: string; path: string; dir: boolean; size: number; mtime: number; missing?: boolean }
 export type FileListing =
   | { running: false; state: string; path: string; root: string }

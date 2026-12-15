@@ -6,6 +6,8 @@ import { MessageList, PendingApprovals, StreamMessage, useMessageTarget } from '
 import { t } from '../i18n'
 import { Icon } from '../icons'
 import { useBack } from '../swipe'
+import { QuotePopover } from './ChatTools'
+import { draftKey } from '../drafts'
 
 // 右边的讨论串：上面是被回复的那条消息，下面是针对它的回复。Bot 在这里回答，主对话不受影响
 export default function ThreadPanel() {
@@ -74,8 +76,9 @@ export default function ThreadPanel() {
           {error && <div className="error-line">{error}</div>}
         </div>
       </div>
+      <QuotePopover root={scroller} where="thread" />
       <Composer key={`${th.chat}:${th.rootId}`} chatId={th.id ?? 0} bot={bot} members={group ? members : []} busy={busy}
-        onSend={sendInThread} inThread />
+        onSend={sendInThread} inThread draft={draftKey(th.chat, th.rootId)} />
     </aside>
   )
 }
