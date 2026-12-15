@@ -4,6 +4,7 @@ pub fn extra() -> axum::Router {
     axum::Router::new()
         .merge(settings::routes())
         .merge(fallback::routes())
+        .merge(localmodels::routes())
         .merge(observe::routes())
         .merge(skills::routes())
         .merge(templates::routes())

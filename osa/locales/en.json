@@ -1369,5 +1369,7 @@
   "模型的格式不对": "Invalid model format",
   "{from} {why}，换成 {to} 接着做": "{from}: {why}. Switched to {to} to continue",
   "备用模型的格式不对": "Invalid fallback model format",
-  "备用模型最多 {n} 个": "At most {n} fallback models"
+  "备用模型最多 {n} 个": "At most {n} fallback models",
+  "演示服务器上不找本机的模型服务": "The demo server doesn't look for local model services",
+  "这台服务器锁着，不找本机的模型服务": "This server is locked down, so it doesn't look for local model services"
 }

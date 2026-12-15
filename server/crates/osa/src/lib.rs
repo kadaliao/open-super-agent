@@ -35,6 +35,7 @@ pub mod generation;
 pub mod groups;
 pub mod images;
 pub mod library;
+pub mod localmodels;
 pub mod mcp_client;
 pub mod mcp_hub;
 pub mod mcp_oauth;

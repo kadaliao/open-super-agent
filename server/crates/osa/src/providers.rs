@@ -619,7 +619,8 @@ fn new_name(base: &str) -> String {
     if b.is_empty() {
         b = "custom".into();
     }
-    if !b.chars().next().is_some_and(|c| c.is_alphabetic()) {
+    // local、check 是接口里的固定路径（/api/providers/local），不拿来当名字
+    if !b.chars().next().is_some_and(|c| c.is_alphabetic()) || b == "local" || b == "check" {
         b = format!("p{b}");
     }
     let b: String = b.chars().take(28).collect();
