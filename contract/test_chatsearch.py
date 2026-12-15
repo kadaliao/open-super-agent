@@ -56,11 +56,12 @@ def test_threads_groups_filter_and_delete(srv, fake, ws):
     ws.say(th["id"], "讨论串里补充：预算上限五十万")
     until(lambda: srv.find(th["id"], role="user"), what="讨论串消息")
 
-    hits = everything(srv, "预算上限")["messages"]
-    t = next(h for h in hits if h["chat_id"] == th["id"])
+    # 新消息是后台建进索引的，搜索不等它：等索引跟上再查
+    hits = until(lambda: [h for h in everything(srv, "预算上限")["messages"] if h["chat_id"] == th["id"]], what="讨论串消息进索引")
+    t = hits[0]
     assert t["place"]["kind"] == "thread" and t["place"]["parent"] == g["id"] and t["place"]["root"] == root["id"]
     assert t["place"]["title"] == "预算小组"
-    assert any(h["chat_id"] == g["id"] for h in everything(srv, "营销预算")["messages"])
+    until(lambda: any(h["chat_id"] == g["id"] for h in everything(srv, "营销预算")["messages"]), what="群消息进索引")
     # 按 Bot 筛：只看它在的对话（群和群里的讨论串）
     assert everything(srv, "预算", bot_id=a["id"])["messages"]
     assert everything(srv, "预算", bot_id=c["id"])["messages"] == []
@@ -75,11 +76,8 @@ def test_threads_groups_filter_and_delete(srv, fake, ws):
     until(lambda: everything(srv, "牙医")["messages"], what="搜到")
     srv.delete(f"/api/bots/{c['id']}")
     until(lambda: not everything(srv, "牙医")["messages"], what="删 Bot 以后搜不到")
-    # 改动都处理掉了（后台正在建的时候搜索不等它，所以等一下）
-    def drained():
-        with srv.db() as db:
-            return db.execute("select count(*) from chat_fts_dirty").fetchone()[0] == 0
-    until(drained, what="索引跟上")
+    # 改动都处理掉了：删 Bot 之后后台还会清掉几条，留下的改动后台每分钟、搜索时当场跟上（正在建的时候搜索不等它，所以多搜几次）
+    until(lambda: everything(srv, "牙医")["pending"] == 0, what="索引跟上")
 
 
 def test_search_memory_only_sees_own_chats(srv, fake, ws):
