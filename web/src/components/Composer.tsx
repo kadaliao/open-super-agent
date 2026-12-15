@@ -81,7 +81,7 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     const r = await fetch(`/api/files/content?dir=uploads&name=${encodeURIComponent(f.name)}`, { method: 'PUT', body: f })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(d.detail || t('上传失败（{status}）', { status: r.status }))
-    return d as { path: string; name: string; size: number }
+    return d as { path?: string; name: string; size: number; doc?: string; error?: string }
   }
   const attachOne = async (f: File) => {
     const key = `${Date.now()}-${Math.random()}`
@@ -89,11 +89,13 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     setAtts(a => [...a, { key, name: f.name, size: f.size, busy: true, preview: img ? URL.createObjectURL(f) : undefined }])
     const [m, p] = await Promise.allSettled([img ? shrinkImage(f).then(b => uploadMedia(b, f.name)) : Promise.reject(null), putFile(f)])
     const patch: Partial<Pending> = { busy: false }
-    if (p.status === 'fulfilled') Object.assign(patch, { path: p.value.path, name: p.value.name })
+    // doc：服务端取出了文字（PDF、Word……）。电脑没开时只有它没有 path，Bot 照样能读文字
+    if (p.status === 'fulfilled') Object.assign(patch, { path: p.value.path, name: p.value.name, doc: p.value.doc })
     if (m.status === 'fulfilled') Object.assign(patch, { media: m.value.id, mime: m.value.mime, w: m.value.w, h: m.value.h })
-    const why = p.status === 'rejected' ? (p.reason as Error)?.message || '' : ''
-    if (!patch.path && !patch.media) { drop(key); setUpErr(why); return }
-    if (!patch.path) setUpErr(t('「{name}」没存到电脑里（{error}）：Bot 能看到图，但不能用它处理文件', { name: f.name, error: why }))
+    const why = p.status === 'rejected' ? (p.reason as Error)?.message || '' : p.value.error || ''
+    if (!patch.path && !patch.media && !patch.doc) { drop(key); setUpErr(why); return }
+    if (!patch.path && patch.doc) setUpErr(t('「{name}」没存到电脑里（{error}）：Bot 能读里面的文字，但不能用它处理文件', { name: f.name, error: why }))
+    else if (!patch.path) setUpErr(t('「{name}」没存到电脑里（{error}）：Bot 能看到图，但不能用它处理文件', { name: f.name, error: why }))
     setAtts(a => a.map(x => (x.key === key ? { ...x, ...patch } : x)))
   }
   const attach = async (files: FileList | null) => {

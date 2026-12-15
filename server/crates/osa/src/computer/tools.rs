@@ -94,7 +94,7 @@ fn fun(name: &str, desc: &str, props: Value, required: Value) -> Value {
 }
 
 const HOST_FILES: [(&str, &str); 3] = [
-    ("computer_read_file", "读取工作文件夹里的文本文件（路径可以写相对工作文件夹的）"),
+    ("computer_read_file", "读取工作文件夹里的文件：文本，或 PDF、Word、Excel、PPT 里的文字（路径可以写相对工作文件夹的）"),
     ("computer_write_file", "在工作文件夹里写入文本文件（会覆盖；路径可以写相对工作文件夹的）"),
     ("browser_upload", "把工作文件夹里的文件传到网页上：ref 是“上传 / 选择文件”按钮或文件输入框的编号，paths 是文件路径"),
 ];
@@ -395,7 +395,13 @@ async fn run(task: &Arc<Task>, c: &Arc<Computer>, name: &str, args: &Value, key:
             return Ok((c.shell(&cmd, secs).await?.text(8000), None));
         }
         "computer_read_file" => {
-            let data = c.read_bytes(&as_s(&a(&args, "path")), 1 << 20).await?;
+            // PDF、Word、Excel、PPT 给取出的文字，GBK 的文本按编码解开（doctext.rs），不给二进制乱码
+            let path = as_s(&a(&args, "path"));
+            let limit = if crate::doctext::wants_more(&path) { crate::doctext::MAX_IN } else { 1 << 20 };
+            let data = c.read_bytes(&path, limit).await?;
+            if let Some(text) = crate::doctext::for_computer(&path, data.clone()).await {
+                return Ok((text, None));
+            }
             return Ok((py::head(&String::from_utf8_lossy(&data), 20000), None));
         }
         "computer_write_file" => {

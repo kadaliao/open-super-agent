@@ -210,8 +210,8 @@ pub fn mentioned(chat_id: i64, text: &str) -> Vec<Value> {
         let meta: Value = serde_json::from_str(meta).unwrap_or(json!({}));
         for a in meta["attachments"].as_array().into_iter().flatten() {
             let hit = |k: &str| a[k].as_str().is_some_and(|s| !s.is_empty() && text.contains(s));
-            let same = |x: &Value| x["path"] == a["path"] && x["media"] == a["media"];
-            if (hit("path") || hit("media")) && !out.iter().any(same) {
+            let same = |x: &Value| x["path"] == a["path"] && x["media"] == a["media"] && x["doc"] == a["doc"];
+            if (hit("path") || hit("media") || (a.get("path").is_none() && hit("doc"))) && !out.iter().any(same) {
                 out.push(a.clone());
             }
         }
@@ -277,6 +277,8 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
         None => -1,
     };
     let shown = if images > 0 { pick_images(recent, images, me) } else { HashSet::new() };
+    // 发来的文件（PDF、Word……）只在最近 FRESH_TURNS 条用户消息里带全文，更早的只留一句说明（doctext::note）
+    let fresh_from = rows.iter().rev().filter(|r| r.1 == "user").nth(crate::doctext::FRESH_TURNS - 1).map(|r| r.0).unwrap_or(0);
     for (k, (mid, r, c, meta, b)) in recent.iter().enumerate() {
         let k = (k + cut) as isize;
         let meta: Value = serde_json::from_str(if meta.is_empty() { "{}" } else { meta }).unwrap_or(json!({}));
@@ -352,7 +354,11 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
                 msgs.push(json!({"role": "user", "content": format!("（系统通知：{whose}提交的视频还在生成，好了会自动显示。描述：{}）", prompt_or(&c))}));
             }
         } else if r == "task" && (kind == "dm" || kind == "dm_reply") {
-            msgs.push(json!({"role": "user", "content": with_images(dm_line(&meta, &defang(&c), *b, me, &name))}));
+            let mut line = dm_line(&meta, &defang(&c), *b, me, &name);
+            if dm_to(&meta, me) {
+                line += &crate::doctext::note(&meta, *mid >= fresh_from);
+            }
+            msgs.push(json!({"role": "user", "content": with_images(line)}));
         } else if r == "task" {
             let whose = if others && b.is_some() { format!("{} 的", name(*b)) } else { String::new() };
             let note = if kind == "result" {
@@ -388,6 +394,7 @@ pub fn context(chat_id: i64, viewer: Option<i64>, me: Option<i64>, images: usize
                 c = format!("{c}\n\n{sp}");
             }
             c += &image_ids(&meta, false);
+            c += &crate::doctext::note(&meta, *mid >= fresh_from);
             msgs.push(json!({"role": "user", "content": with_images(c)}));
         }
     }

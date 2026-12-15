@@ -540,10 +540,20 @@ impl Chan {
             {
                 att["media"] = m["id"].clone();
             }
+            // PDF、Word 这类：取出文字存起来（doctext.rs），Bot 直接读，不用开电脑
+            let doc = crate::doctext::remember(&data, &name).await;
+            if let Some(d) = &doc {
+                att["doc"] = d["id"].clone();
+            }
             match save_upload(&name, &data).await {
-                Ok(p) => att["path"] = json!(p),
+                Ok(p) => {
+                    if let Some(d) = &doc {
+                        crate::doctext::link_path(&p, &crate::py::str_of(&d["id"]));
+                    }
+                    att["path"] = json!(p)
+                }
                 Err(e) => {
-                    if att.get("media").is_none() {
+                    if att.get("media").is_none() && !doc.as_ref().is_some_and(|d| matches!(d["status"].as_str(), Some("ok" | "partial"))) {
                         self.say(&t!("附件「{name}」没存上：{error}", name = name, error = e), None);
                         continue;
                     }

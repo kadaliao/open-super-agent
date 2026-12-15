@@ -123,6 +123,12 @@ pub fn load() {
         reg("add_need", |c| Box::pin(crate::reminders::tool_add_need(c)), None, None);
         crate::taskstore::register(&CTX); // ask_user：任务问用户一个问题（schema 在 taskstore.rs）
         crate::sources::register(&CTX);
+        reg(
+            "read_file",
+            |c| Box::pin(crate::doctext::tool_read_file(c)),
+            Some(|a| t!("读文件：{path}", path = py::head(&arg_s(a, "path"), 60))),
+            None,
+        );
     });
 }
 

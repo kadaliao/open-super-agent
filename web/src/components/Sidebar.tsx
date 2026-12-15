@@ -73,6 +73,7 @@ export default function Sidebar({ onNewBot, onNewGroup, onSettings, onClose }: {
     <aside className="sidebar">
       <div className="side-top">
         <span className="logo" title="Open Super Agent"><Logo size={18} /></span>
+        <button className="icon-btn side-search" title={t('搜索（⌘K）')} aria-label={t('搜索')} onClick={() => { onClose(); window.dispatchEvent(new Event('osa-palette')) }}><Icon name="search" size={16} /></button>
         <div className="plus-wrap">
           <button className="icon-btn round" title={t('新建')} onClick={() => setMenu(!menu)}><Icon name="plus" size={16} /></button>
           {menu && (

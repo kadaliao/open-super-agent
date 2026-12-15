@@ -299,6 +299,7 @@ pub fn export(passphrase: &str, snap: PathBuf) -> R<(PathBuf, Value)> {
             }
         }
         let _ = db.execute("delete from vault", []);
+        crate::chatsearch::strip(&db); // 对话的搜索索引能重建，不进备份
         crate::docs::tokens_for_backup(&db);
         // 文档服务自己的数据库：另做一份一致的快照（文档服务照常运行）
         let docs = crate::docs::local_dir();

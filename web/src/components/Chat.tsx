@@ -198,7 +198,7 @@ function day(ts: number) {
 
 function BotMessage({ bot, m, children, showName, reply }: { bot?: Bot; m: Message; children?: React.ReactNode; showName?: boolean; reply?: Reply }) {
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -227,7 +227,7 @@ function ImageMessage({ bot, m, chat, showName, reply }: { bot?: Bot; m: Message
     ...(chat.kind === 'group' ? [{ label: t('设为群头像'), run: () => avatar({ chat: chat.id }, t('已设为群头像')) }] : []),
   ]
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -251,7 +251,7 @@ function VideoMessage({ bot, m, showName, reply }: { bot?: Bot; m: Message; show
   const cur = useStore(s => s.settings?.prices.currency) || '¥'
   const refs: { name: string }[] = m.meta.refs || []
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -282,7 +282,7 @@ function VideoJob({ bot, m, showName }: { bot?: Bot; m: Message; showName?: bool
   if (m.meta.status === 'done') return null
   const secs = Math.max(0, Math.round(now / 1000 - (m.meta.started || m.ts)))
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -363,7 +363,7 @@ function ResultMessage({ bot, m, goal, showName, reply }: { bot?: Bot; m: Messag
   const round: number = m.meta.round || 1   // 做完以后又接着做出来的：第几轮
   const can = useStore(s => (taskId ? s.tasks[taskId]?.can_continue : undefined))   // 明确不能接着说的不给“接着说”
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <Speaker bot={bot} show={showName} />
@@ -752,7 +752,7 @@ function DmReply({ m, bot, to, reply }: { m: Message; bot?: Bot; to?: Bot; reply
   const [open, setOpen] = useState(m.content.length < 1800)
   const bad = m.meta.status && m.meta.status !== 'done'
   return (
-    <div className="msg bot">
+    <div className="msg bot" data-message-id={m.id}>
       {bot && <BotAvatar avatar={bot.avatar} size={28} />}
       <div className="msg-body">
         <div className="speaker">{bot?.name || t('已删除的 Bot')}</div>
@@ -816,7 +816,7 @@ export function MessageList({ chat, list, reply, since }: { chat: ChatT; list: M
       // “[附件] 路径”这几行不显示，换成缩略图和文件卡片
       const { text, items } = splitMarks(m.content, m.meta.attachments)
       return (
-        <div key={m.id} className="msg user">
+        <div key={m.id} className="msg user" data-message-id={m.id}>
           <div className="user-col">
             {items.length > 0 && <Attachments items={items} />}
             {(text || !items.length) && <div className="user-line">{m.meta.via && <span className="via">{VIA[m.meta.via] || m.meta.via}</span>}
@@ -940,6 +940,7 @@ export function useMessageTarget(chatId: number | null | undefined, scroller: Re
     const card = el.querySelector<HTMLElement>(`[data-message-id="${target.messageId}"]`)
     if (!card) return
     card.focus({ preventScroll: true })
+    card.classList.add('msg-hit')   // 搜索结果跳过来：闪一下（Palette.css）
     const inset = Math.max(0, (el.clientHeight - card.offsetHeight) / 2)
     el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - inset
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -949,7 +950,7 @@ export function useMessageTarget(chatId: number | null | undefined, scroller: Re
     const moved = () => { if (el.scrollTop !== top) leave() }
     card.addEventListener('blur', leave)
     el.addEventListener('scroll', moved)
-    return () => { card.removeEventListener('blur', leave); el.removeEventListener('scroll', moved) }
+    return () => { card.classList.remove('msg-hit'); card.removeEventListener('blur', leave); el.removeEventListener('scroll', moved) }
   }, [target, scroller, stick])
 }
 

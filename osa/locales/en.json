@@ -1404,5 +1404,6 @@
   "（本该 {when} 提醒，那时服务没开着）": "(Should have been sent at {when}, but the service was off)",
   "每日简报不能和别的定时任务互相改": "The daily brief can't be turned into another scheduled task or back",
   "每日简报只能放在主 Bot 下面": "The daily brief can only belong to the primary bot",
-  "已经有每日简报了": "There is already a daily brief"
+  "已经有每日简报了": "There is already a daily brief",
+  "读文件：{path}": "Read file: {path}"
 }

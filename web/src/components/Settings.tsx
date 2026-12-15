@@ -18,7 +18,7 @@ import { ask } from './Dialog'
 import { useBack } from '../swipe'
 
 // 设置：左边按类分组的导航，右边是这一页
-const GROUPS: { name: string; items: [string, string, string][] }[] = [
+export const GROUPS: { name: string; items: [string, string, string][] }[] = [   // ⌘K 面板（Palette.tsx）也按它搜设置页
   { name: t('模型与费用'), items: [['models', t('模型'), 'sparkles'], ['web', t('搜索和读网页'), 'search'], ['limits', t('限制与预算'), 'gauge']] },
   { name: t('电脑'), items: [['computer', t('Bot 用的电脑'), 'monitor']] },
   { name: t('安全'), items: [['rules', t('确认规则'), 'shield'], ['vault', t('保险库'), 'key']] },
