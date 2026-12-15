@@ -28,4 +28,5 @@ pub fn extra() -> axum::Router {
         .merge(board::routes())
         .merge(taskstore::routes())
         .merge(netproxy::routes())
+        .merge(outhooks::routes())
 }

@@ -1,4 +1,4 @@
-/* 设置 → 网络代理（ProxySettings.tsx） */
+/* 设置 → 网络代理（ProxySettings.tsx）、对外通知（OutHooks.tsx） */
 .np-modes { display: flex; flex-direction: column; gap: 6px; }
 .np-mode { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); cursor: pointer; }
 .np-mode.on { border-color: var(--fg3); box-shadow: 0 0 0 1px var(--fg3); }
@@ -17,7 +17,25 @@
 .np-found { margin-top: 12px; }
 .np-found .kv code { font-size: var(--fs-2); }
 
+.oh-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+.oh-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.oh-events { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.oh-events .check { margin: 4px 0; color: var(--fg); }
+.oh-form { display: flex; flex-direction: column; gap: 12px; }
+.oh-form .check { margin: 0; align-items: flex-start; }
+.oh-secret { display: flex; flex-direction: column; gap: 6px; }
+.oh-secret .env-row { flex-wrap: wrap; }
+.oh-secret input { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-2); }
+.oh-log { margin-top: 10px; border-top: 1px solid var(--line); }
+.oh-row { border-bottom: 1px solid var(--line); }
+.oh-row-head { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: var(--fs-3); cursor: pointer; flex-wrap: wrap; }
+.oh-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
+.oh-body { max-height: 260px; overflow: auto; background: var(--bg2); padding: 8px 10px; border-radius: var(--r-md); margin: 0 0 8px; }
+.oh-help { margin-top: 18px; font-size: var(--fs-3); }
+.oh-help summary { cursor: pointer; color: var(--fg2); }
+.oh-help pre { background: var(--bg2); padding: 10px 12px; border-radius: var(--r-md); overflow: auto; }
 
 @media (max-width: 640px) {
   .np-pair { grid-template-columns: 1fr; }
+  .oh-url, .oh-detail { max-width: 100%; }
 }

@@ -12,6 +12,7 @@ import Channels from './Channels'
 import ModelSettings from './ModelSettings'
 import WebSettings from './WebSettings'
 import ProxySettings from './ProxySettings'
+import OutHooks from './OutHooks'
 import { ComputerSettings } from './Computer'
 import { ToastHost, useToast } from './settingsKit'
 import { bubblePref, canSetTheme, setBubblePref, setThemePref, themePref, type BubblePref, type ThemePref } from '../theme'
@@ -24,7 +25,7 @@ const GROUPS: { name: string; items: [string, string, string][] }[] = [
   { name: t('电脑'), items: [['computer', t('Bot 用的电脑'), 'monitor']] },
   { name: t('安全'), items: [['rules', t('确认规则'), 'shield'], ['vault', t('保险库'), 'key']] },
   { name: tc('nav', '连接'), items: [['channels', t('聊天软件'), 'message'], ['notify', t('通知'), 'bell'], ['mobile', t('手机 App'), 'smartphone'],
-    ['proxy', t('网络代理'), 'globe']] },
+    ['proxy', t('网络代理'), 'globe'], ['outhooks', t('对外通知'), 'external']] },
   { name: t('自动化'), items: [['triggers', t('定时任务'), 'clock'], ['events', t('事件'), 'zap']] },
   { name: t('数据'), items: [['backup', t('备份与迁移'), 'archive']] },
 ]
@@ -36,6 +37,7 @@ const DESC: Record<string, string> = {
   computer: t('Bot 上网、跑命令、处理文件用的那台电脑。你的 Mac 不在这里：它们是派任务的去处，在 Bot 右栏的“电脑”里管。'),
   triggers: t('所有 Bot 的定时任务，在这里就能开关。'),
   proxy: t('国内连不上 Telegram、OpenAI 这些时，让这里发出去的请求走代理。改了马上生效。'),
+  outhooks: t('把这里发生的事推到别的服务（webhook）。'),
   events: t('所有 Bot 的事件：某件事发生时（收到 webhook、订阅源有新文章、网页变了……）Bot 处理一次。在这里就能开关。'),
 }
 const LIMIT_NAMES: Record<string, [string, string]> = {
@@ -96,6 +98,7 @@ export default function Settings({ onClose, initial }: { onClose: () => void; in
               {title === 'mobile' && <MobileApp />}
               {title === 'backup' && <Backup />}
               {title === 'proxy' && <ProxySettings />}
+              {title === 'outhooks' && <OutHooks />}
             </div>
           </div>
         </ToastHost>

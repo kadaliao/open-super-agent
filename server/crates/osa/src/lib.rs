@@ -43,6 +43,7 @@ pub mod memories;
 pub mod memory;
 pub mod netproxy;
 pub mod observe;
+pub mod outhooks;
 pub mod outputs;
 pub mod prices;
 pub mod providers;
@@ -91,6 +92,7 @@ pub fn modules_migrate() {
     consolidate::migrate();
     board::migrate();
     taskstore::migrate();
+    outhooks::migrate();
 }
 
 /// 后台循环（清理、刷新价格……）
@@ -103,4 +105,5 @@ pub fn background() {
     videos::resume();
     tokio::spawn(board::watcher());
     tokio::spawn(taskstore::resume()); // 重启前在做的任务接着做
+    outhooks::start();
 }

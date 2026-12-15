@@ -1375,5 +1375,18 @@
   "代理地址看不懂：要像 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080": "Can't read the proxy address: it should look like http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
   "选了手动设置，要填代理地址": "Manual mode needs a proxy address",
   "演示模式下不能改网络代理": "The network proxy can't be changed in demo mode",
+  "{host} 是本机或内网地址，没发": "{host} is a local or private address, not sent",
+  "解析不了 {host}": "Can't resolve {host}",
+  "保险库里找不到这条通知的密钥": "The signing secret for this webhook is missing from the Vault",
+  "演示模式下不能设置对外通知": "Outgoing webhooks can't be set up in demo mode",
+  "网址要以 http:// 或 https:// 开头": "The URL must start with http:// or https://",
+  "服务器锁打开时不能发到内网地址": "Private addresses aren't allowed while the server lock is on",
+  "{host} 是本机或内网地址。确实要发到内网的话，勾上“允许内网地址”": "{host} is a local or private address. If you really want to send to your local network, tick \"Allow private addresses\"",
+  "不认识的事件：{event}": "Unknown event: {event}",
+  "至少选一种事件": "Pick at least one event",
+  "最多 {n} 条对外通知": ["At most {n} outgoing webhook", "At most {n} outgoing webhooks"],
+  "没有这条通知": "No such webhook",
+  "这是一条测试通知": "This is a test notification",
+  "没有这条投递记录": "No such delivery",
   "本机解析不了 {host}。socks5:// 是在本机解析域名，改成 socks5h:// 就交给代理解析": "This machine can't resolve {host}. socks5:// resolves names locally; use socks5h:// to let the proxy resolve them"
 }

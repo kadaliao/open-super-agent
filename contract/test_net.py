@@ -1,7 +1,8 @@
-"""网络代理。
+"""网络代理和对外通知（出站 webhook）。
 
 代理：测试自己起假代理（HTTP CONNECT / 普通转发、SOCKS5，都能要用户名密码），*.test 的主机由假代理连到 127.0.0.1；
 本机和局域网始终直连，所以要走代理的请求都发给 *.test。不依赖、也不碰机器上真的代理。
+对外通知：一个假的接收方记下收到的请求，按排好的状态码回。
 """
 import base64
 import hashlib
@@ -374,8 +375,205 @@ def test_proxy_locked_in_demo(llm):
     s = Server(llm, config={"security": {"demo": True}})
     try:
         assert s.get("/api/proxy")["locked"] is True
-        for m, path, body in [("put", "/api/proxy", {"mode": "off"}), ("post", "/api/proxy/test", {}), ("get", "/api/proxy/detect", None)]:
+        for m, path, body in [("put", "/api/proxy", {"mode": "off"}), ("post", "/api/proxy/test", {}), ("get", "/api/proxy/detect", None),
+                              ("post", "/api/outhooks", {"url": "https://example.com/x"})]:
             r = getattr(s.http, m)(path, **({"json": body} if body is not None else {}))
             assert r.status_code == 403, (path, r.text)
+    finally:
+        s.stop()
+
+
+# ---------- 对外通知 ----------
+
+@pytest.fixture(scope="module")
+def hooks(llm):
+    site = Site()
+    s = Server(llm)
+    yield s, site
+    s.stop()
+
+
+def _verify(secret: str, req: dict) -> dict:
+    t, v1 = (x.split("=", 1)[1] for x in req["headers"]["x-osa-signature-256"].split(","))
+    want = hmac.new(secret.encode(), f"{t}.".encode() + req["body"], hashlib.sha256).hexdigest()
+    assert hmac.compare_digest(want, v1), "签名不对"
+    assert abs(time.time() - int(t)) < 60
+    body = json.loads(req["body"])
+    assert req["headers"]["x-osa-delivery"] == body["id"] and req["headers"]["x-osa-event"] == body["event"]
+    assert set(body) == {"id", "event", "time", "data"}
+    return body
+
+
+def _hook(srv, site, **kw) -> tuple[dict, str]:
+    r = srv.post("/api/outhooks", {"url": f"{site.url}/in", "private": True, **kw})
+    return r["hook"], r["secret"]
+
+
+def _deliveries(srv, hid):
+    return srv.get(f"/api/outhooks/{hid}/deliveries")["deliveries"]
+
+
+def test_outhook_address_checks_and_secret(hooks):
+    srv, site = hooks
+    r = srv.http.post("/api/outhooks", json={"url": f"{site.url}/in"})
+    assert r.status_code == 400 and "本机或内网地址" in r.json()["detail"] and "允许内网地址" in r.json()["detail"]
+    for bad, why in [({"url": "ftp://x.com/a"}, "http:// 或 https://"), ({"url": f"{site.url}/in", "private": True, "events": ["nope"]}, "不认识的事件"),
+                     ({"url": f"{site.url}/in", "private": True, "events": []}, "至少选一种事件")]:
+        r = srv.http.post("/api/outhooks", json=bad)
+        assert r.status_code == 400 and why in r.json()["detail"], r.text
+    h, secret = _hook(srv, site, name="本机接收")
+    assert secret.startswith("whsec_") and h["private"] is True and h["enabled"] is True and h["name"] == "本机接收"
+    assert set(h["events"]) == {"task.done", "task.failed", "approval.pending", "approval.resolved", "routine.finished", "card.done"}
+    lst = srv.http.get("/api/outhooks")
+    assert secret not in lst.text and f"outhook_{h['id']}" in [v["name"] for v in srv.get("/api/vault")]
+    # 改成不许内网：地址检查又生效
+    r = srv.http.put(f"/api/outhooks/{h['id']}", json={"private": False})
+    assert r.status_code == 400 and "本机或内网地址" in r.json()["detail"]
+    srv.delete(f"/api/outhooks/{h['id']}")
+    assert f"outhook_{h['id']}" not in [v["name"] for v in srv.get("/api/vault")]
+
+
+def test_outhook_test_delivery_signed(hooks):
+    srv, site = hooks
+    h, secret = _hook(srv, site, name="签名")
+    n = len(site.posts("ping"))
+    d = srv.post(f"/api/outhooks/{h['id']}/test")["delivery"]
+    assert d["status"] == "ok" and d["code"] == 200 and d["attempts"] == 1
+    req = site.posts("ping")[n]
+    body = _verify(secret, req)
+    assert body["event"] == "ping" and body["id"] == d["id"] and body["data"]["hook"]["id"] == h["id"]
+    assert req["headers"]["content-type"] == "application/json"
+    # 测试失败：不自动重试，原因写清楚
+    site.codes = [500]
+    d = srv.post(f"/api/outhooks/{h['id']}/test")["delivery"]
+    assert d["status"] == "failed" and d["code"] == 500 and d["error"] == "HTTP 500"
+    assert srv.get("/api/outhooks")["hooks"][-1]["last"]["status"] == "failed"
+    srv.delete(f"/api/outhooks/{h['id']}")
+
+
+def test_outhook_events_from_board_flow(hooks, fake):
+    """确认卡片弹出 → 等你处理；点了允许 → 已处理；任务做完 → task.done；卡完成 → card.done。内容里没有确认卡片的参数"""
+    srv, site = hooks
+    until(lambda: any(a["name"] == "demo" and a.get("state") == "connected" for a in srv.get("/api/apps")["apps"]), timeout=30, what="假应用连上")
+    h, secret = _hook(srv, site, name="全部")
+    only, _ = _hook(srv, site, name="只要失败", events=["task.failed"])
+    ws = Socket(srv)
+    try:
+        k = srv.make_bot("Noter")
+        fake.script("worker", Call("demo__create_note", {"text": "机密的笔记内容"}), "记好了")
+        n = srv.post("/api/needs", {"title": "记一条笔记", "assignee_bot_id": k["id"], "start": True})
+        card = until(lambda: [e for e in ws.of("approval") if e.get("status") == "pending" and e["tool"] == "demo__create_note"], what="确认卡片")[0]
+        pend = until(lambda: site.posts("approval.pending"), what="等你处理")
+        b = _verify(secret, pend[-1])
+        assert b["data"]["id"] == card["id"] and b["data"]["kind"] == "approval" and b["data"]["tool"] == "demo__create_note"
+        assert b["data"]["bot"] == {"id": k["id"], "name": "Noter"}
+        assert "机密的笔记内容" not in pend[-1]["body"].decode()
+        ws.send({"type": "approve", "id": card["id"], "ok": True})
+        res = until(lambda: site.posts("approval.resolved"), what="已处理")
+        r = _verify(secret, res[-1])
+        assert r["data"]["id"] == card["id"] and r["data"]["status"] == "approved" and r["data"]["kind"] == "approval"
+        done = until(lambda: site.posts("task.done"), what="任务做完")
+        d = _verify(secret, done[-1])
+        assert d["data"]["status"] == "done" and "记好了" in d["data"]["result"] and d["data"]["bot"]["name"] == "Noter"
+        cd = until(lambda: [p for p in site.posts("card.done") if json.loads(p["body"])["data"]["id"] == n["id"]], what="卡完成")
+        assert _verify(secret, cd[-1])["data"]["title"] == "记一条笔记"
+        ids = [json.loads(p["body"])["id"] for p in site.posts()]
+        assert len(ids) == len(set(ids))
+        # 只订了 task.failed 的那条什么都没收到
+        assert _deliveries(srv, only["id"]) == []
+        assert {x["event"] for x in _deliveries(srv, h["id"])} >= {"approval.pending", "approval.resolved", "task.done", "card.done"}
+    finally:
+        ws.close()
+        srv.delete(f"/api/outhooks/{h['id']}")
+        srv.delete(f"/api/outhooks/{only['id']}")
+
+
+def test_outhook_routine_and_failed_task(hooks, fake):
+    srv, site = hooks
+    h, secret = _hook(srv, site, events=["routine.finished", "task.failed"])
+    b = srv.make_bot("Cron")
+    r = srv.post(f"/api/bots/{b['id']}/routines", {"name": "日报", "prompt": "写日报", "trigger": {"kind": "daily", "times": ["08:00"]}})
+    fake.script("worker", "日报写好了")
+    srv.post(f"/api/routines/{r['id']}/test")
+    fin = until(lambda: site.posts("routine.finished"), timeout=30, what="定时任务跑完")
+    d = _verify(secret, fin[-1])["data"]
+    assert d["id"] == r["id"] and d["name"] == "日报" and d["kind"] == "schedule" and d["status"] == "done" and d["task_id"]
+    assert d["bot"] == {"id": b["id"], "name": "Cron"}
+    assert {x["event"] for x in _deliveries(srv, h["id"])} == {"routine.finished"}   # 没订的（task.done）不发
+    # 任务失败
+    fake.fail(400)
+    srv.post("/api/needs", {"title": "会失败", "assignee_bot_id": b["id"], "start": True})
+    f = until(lambda: site.posts("task.failed"), timeout=30, what="任务失败")
+    fd = _verify(secret, f[-1])["data"]
+    assert fd["status"] == "failed" and fd["bot"]["name"] == "Cron" and fd["goal"]
+    srv.delete(f"/api/outhooks/{h['id']}")
+
+
+def _card_done(srv, title: str):
+    n = srv.post("/api/needs", {"title": title})
+    srv.post(f"/api/needs/{n['id']}/done")
+
+
+def test_outhook_retry_backoff_and_manual_resend(hooks):
+    srv, site = hooks
+    h, secret = _hook(srv, site, events=["card.done"])
+    site.codes = [500]
+    _card_done(srv, "会先失败一次")
+    d = until(lambda: [x for x in _deliveries(srv, h["id"]) if x["status"] == "retrying"], what="排上重试")[0]
+    assert d["attempts"] == 1 and d["code"] == 500 and 25 < d["next_at"] - time.time() <= 31
+    first = site.posts("card.done")[-1]
+    # 手动重发：同一个投递编号
+    r = srv.post(f"/api/outhooks/deliveries/{d['id']}/retry")["delivery"]
+    assert r["status"] == "ok" and r["id"] == d["id"]
+    again = site.posts("card.done")[-1]
+    assert again["headers"]["x-osa-delivery"] == first["headers"]["x-osa-delivery"] == d["id"]
+    # 4xx 不重试；429 照样重试，按对方说的 Retry-After 往后推
+    site.codes = [404]
+    _card_done(srv, "地址不对")
+    f = until(lambda: [x for x in _deliveries(srv, h["id"]) if x["code"] == 404], what="404")[0]
+    assert f["status"] == "failed" and f["attempts"] == 1 and f["next_at"] is None
+    site.codes = [429]
+    _card_done(srv, "被限流")
+    q = until(lambda: [x for x in _deliveries(srv, h["id"]) if x["code"] == 429], what="429")[0]
+    assert q["status"] == "retrying" and q["next_at"] - time.time() > 100
+    assert srv.http.post("/api/outhooks/deliveries/nope/retry").status_code == 404
+    # 停用的不发
+    srv.put(f"/api/outhooks/{h['id']}", {"enabled": False})
+    n = len(_deliveries(srv, h["id"]))
+    _card_done(srv, "停用了")
+    time.sleep(0.5)
+    assert len(_deliveries(srv, h["id"])) == n
+    srv.delete(f"/api/outhooks/{h['id']}")
+
+
+def test_outhook_resumes_after_restart(hooks):
+    srv, site = hooks
+    h, secret = _hook(srv, site, events=["card.done"])
+    site.codes = [503]
+    _card_done(srv, "重启后接着发")
+    d = until(lambda: [x for x in _deliveries(srv, h["id"]) if x["status"] == "retrying"], what="排上重试")[0]
+    srv.proc.terminate()
+    srv.proc.wait(30)
+    c = sqlite3.connect(srv.data / "osa.db", timeout=20)
+    c.execute("update outhook_deliveries set next_at=? where id=?", (time.time(), d["id"]))
+    c.commit()
+    c.close()
+    srv.log.close()
+    srv.log = open(srv.tmp / "server.log", "a")
+    srv.proc = subprocess.Popen(srv._cmd, cwd=ROOT, env=srv._env, stdout=srv.log, stderr=subprocess.STDOUT)
+    srv._wait_up()
+    ok = until(lambda: [x for x in _deliveries(srv, h["id"]) if x["id"] == d["id"] and x["status"] == "ok"], timeout=20, what="重启后发出去")[0]
+    assert ok["attempts"] == 2
+    assert [p["headers"]["x-osa-delivery"] for p in site.posts("card.done")][-2:] == [d["id"], d["id"]]
+    srv.delete(f"/api/outhooks/{h['id']}")
+
+
+def test_outhook_private_needs_unlocked_server(llm):
+    site = Site()
+    s = Server(llm, config={"security": {"local_exec": False}})
+    try:
+        r = s.http.post("/api/outhooks", json={"url": f"{site.url}/in", "private": True})
+        assert r.status_code == 403 and "服务器锁" in r.json()["detail"]
+        assert s.get("/api/outhooks")["private_ok"] is False
     finally:
         s.stop()

@@ -39,6 +39,7 @@ pub fn broadcast(event: Value) {
         }
     }
     crate::channels::on_event(&event);
+    crate::outhooks::on_event(&event); // 对外通知：确认卡片、看板
     crate::board::on_event(&event); // 确认卡片弹出、关掉：卡片的列跟着变
     let text = py::dumps_u(&event);
     let nobody = {
