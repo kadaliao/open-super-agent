@@ -77,7 +77,35 @@ pub fn mark(name: &str) -> String {
 struct Matcher {
     ac: AhoCorasick,
     names: Vec<String>,
-    longest: usize,
+    pats: Vec<String>,
+}
+
+impl Matcher {
+    /// 末尾从哪里开始可能是某个值的开头（后面的还没来）。没有就是整段的长度
+    fn tail(&self, s: &str) -> usize {
+        let longest = self.pats.iter().map(|p| p.len()).max().unwrap_or(0);
+        let from = s.len().saturating_sub(longest.saturating_sub(1));
+        s.char_indices().map(|(i, _)| i).filter(|i| *i >= from).find(|i| self.pats.iter().any(|p| p.len() > s.len() - i && p.starts_with(&s[*i..]))).unwrap_or(s.len())
+    }
+
+    /// 从 held 里取出现在就能放出去的（换好了的），可能是半个值的那一截留下
+    fn drain(&self, held: &mut String) -> String {
+        let cut = self.tail(held);
+        let mut out = String::new();
+        let mut last = 0;
+        for x in self.ac.find_iter(held.as_str()) {
+            if x.start() >= cut {
+                break;
+            }
+            out.push_str(&held[last..x.start()]);
+            out.push_str(&mark(&self.names[x.pattern().as_usize()]));
+            last = x.end();
+        }
+        let end = cut.max(last);
+        out.push_str(&held[last..end]);
+        held.drain(..end);
+        out
+    }
 }
 
 static CACHE: Mutex<Option<Arc<Matcher>>> = Mutex::new(None);
@@ -104,23 +132,45 @@ fn cached() -> Option<Arc<Matcher>> {
     CACHE.lock().clone()
 }
 
-fn values() -> Vec<(String, String)> {
-    let mut out = vec![];
-    for (name, v) in vault::all() {
-        // OAuth 令牌存的是一段 JSON：里面的每个长字符串都算
-        if v.trim_start().starts_with('{')
-            && let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&v)
-        {
-            for x in o.values() {
-                if let Some(s) = x.as_str() {
-                    out.push((name.clone(), s.to_string()));
+/// JSON 里哪些字段是密钥（access_token、client_secret、private_key……）；token_type、token_endpoint、private_key_id 这类说明不算
+fn secret_key(k: &str) -> bool {
+    static YES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(token|secret|password|passwd|private_?key|api_?key|credential)s?$").unwrap());
+    YES.is_match(k)
+}
+
+/// JSON 里一层层找密钥字段的值
+fn leaves(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                match x {
+                    Value::String(s) if secret_key(k) => out.push(s.clone()),
+                    _ => leaves(x, out),
                 }
             }
-            continue;
         }
-        out.push((name, v));
+        Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
+        _ => {}
     }
-    out
+}
+
+/// 一条保险库记录里要遮住的值。是一段 JSON 的（OAuth 的令牌和客户端、云服务的密钥文件）只取里面的密钥字段：
+/// 同一段里的网址、scope、client_id 不是密钥，遮了会把正常输出弄坏。整段 JSON 原样出现时，里面的密钥字段照样会被换掉
+fn values_in(raw: &str) -> Vec<String> {
+    if raw.trim_start().starts_with('{')
+        && let Ok(v @ Value::Object(_)) = serde_json::from_str::<Value>(raw)
+    {
+        let mut out = vec![];
+        leaves(&v, &mut out);
+        if !out.is_empty() || v.get("tokens").is_some() || v.get("client").is_some() {
+            return out;
+        }
+    }
+    vec![raw.to_string()]
+}
+
+fn values() -> Vec<(String, String)> {
+    vault::all().into_iter().flat_map(|(name, v)| values_in(&v).into_iter().map(move |x| (name.clone(), x))).collect()
 }
 
 fn pct(v: &str, lower: bool, plus: bool) -> String {
@@ -188,9 +238,8 @@ fn build() -> Option<Matcher> {
     if pats.is_empty() {
         return None;
     }
-    let longest = pats.iter().map(|p| p.len()).max().unwrap_or(0);
     let ac = AhoCorasick::builder().match_kind(MatchKind::LeftmostLongest).build(&pats).ok()?;
-    Some(Matcher { ac, names, longest })
+    Some(Matcher { ac, names, pats })
 }
 
 fn redact_with(m: &Matcher, s: &str) -> String {
@@ -216,7 +265,8 @@ pub fn redact(s: &str) -> String {
     }
 }
 
-/// 流式的文字：一块一块进来，值可能被切在两块中间。末尾留着不够长、还判断不了的一截，等下一块或者 finish
+/// 流式的文字：一块一块进来，值可能被切在两块中间。末尾正好像某个值开头的那一截先留着，等下一块或者 finish；
+/// 别的马上放出去（不按最长的值固定留一大截，不然存了一把私钥，任务过程就总是慢几千字）
 #[derive(Clone, Debug, Default)]
 pub struct Stream {
     held: String,
@@ -227,25 +277,7 @@ impl Stream {
     pub fn push(&mut self, s: &str) -> String {
         self.held.push_str(s);
         let Some(m) = current() else { return std::mem::take(&mut self.held) };
-        // 从 cut 开始的地方后面还不够一个最长的值，可能是某个值的开头，先留着
-        let mut cut = self.held.len().saturating_sub(m.longest.saturating_sub(1));
-        while !self.held.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        let mut out = String::new();
-        let mut last = 0;
-        for x in m.ac.find_iter(&self.held) {
-            if x.start() >= cut {
-                break;
-            }
-            out.push_str(&self.held[last..x.start()]);
-            out.push_str(&mark(&m.names[x.pattern().as_usize()]));
-            last = x.end();
-        }
-        let end = cut.max(last);
-        out.push_str(&self.held[last..end]);
-        self.held.drain(..end);
-        out
+        m.drain(&mut self.held)
     }
 
     /// 结束：剩下的全放出去
@@ -587,8 +619,7 @@ mod tests {
                 names.push(n.to_string());
             }
         }
-        let longest = pats.iter().map(|p| p.len()).max().unwrap();
-        Matcher { ac: AhoCorasick::builder().match_kind(MatchKind::LeftmostLongest).build(&pats).unwrap(), names, longest }
+        Matcher { ac: AhoCorasick::builder().match_kind(MatchKind::LeftmostLongest).build(&pats).unwrap(), names, pats }
     }
 
     #[test]
@@ -612,32 +643,52 @@ mod tests {
     fn stream_redacts_across_chunks() {
         let v = "abcdefghij-secret-123";
         let mm = m(&[("K", v)]);
-        // Stream 用的是全局的 matcher，这里照它的算法手动拼：逐字送进来，拼起来要和整段换的一样
-        let text = format!("前面 {v} 中间 {v}{v} 后面");
-        let mut held = String::new();
-        let mut out = String::new();
-        for ch in text.chars() {
-            held.push(ch);
-            let mut cut = held.len().saturating_sub(mm.longest - 1);
-            while !held.is_char_boundary(cut) {
-                cut -= 1;
+        // 按各种大小切块送进来，拼起来要和整段换的一样
+        let text = format!("前面 abcdef {v} 中间 {v}{v} 后面 abcdefghij-secret-12");
+        let chars: Vec<char> = text.chars().collect();
+        for size in [1, 2, 3, 7, 20, 200] {
+            let mut held = String::new();
+            let mut out = String::new();
+            for c in chars.chunks(size) {
+                held.extend(c);
+                out.push_str(&mm.drain(&mut held));
             }
-            let mut last = 0;
-            for x in mm.ac.find_iter(&held) {
-                if x.start() >= cut {
-                    break;
-                }
-                out.push_str(&held[last..x.start()]);
-                out.push_str(&mark(&mm.names[x.pattern().as_usize()]));
-                last = x.end();
-            }
-            let end = cut.max(last);
-            out.push_str(&held[last..end]);
-            held.drain(..end);
+            out.push_str(&redact_with(&mm, &held));
+            assert_eq!(out, redact_with(&mm, &text), "{size}");
+            assert!(!out.contains("secret-123"));
         }
-        out.push_str(&redact_with(&mm, &held));
-        assert_eq!(out, redact_with(&mm, &text));
-        assert!(!out.contains("secret-123"));
+    }
+
+    #[test]
+    fn stream_holds_only_possible_prefix() {
+        let long = format!("-----BEGIN KEY-----{}", "aB3d".repeat(800));
+        let mm = m(&[("PEM", &long)]);
+        let mut held = "普通的文字，和密钥没关系。".to_string();
+        assert_eq!(mm.drain(&mut held), "普通的文字，和密钥没关系。");
+        assert!(held.is_empty());
+        held.push_str("看这个 -----BEG");
+        assert_eq!(mm.drain(&mut held), "看这个 ");
+        assert_eq!(held, "-----BEG");
+        held.push_str("IN 别的");
+        assert_eq!(mm.drain(&mut held), "-----BEGIN 别的");
+    }
+
+    #[test]
+    fn json_records_only_secret_fields() {
+        let oauth = json!({"tokens": {"access_token": "at-1234567890", "refresh_token": "rt-1234567890", "token_type": "Bearer-long", "scope": "read:user write:repo"},
+            "client": {"client_id": "client-1234567", "client_secret": "cs-1234567890", "token_endpoint_auth_method": "client_secret_post",
+                "redirect_uris": ["https://osa.example.com/oauth/callback"]}, "expires_at": 1})
+        .to_string();
+        let mut got = values_in(&oauth);
+        got.sort();
+        assert_eq!(got, ["at-1234567890", "cs-1234567890", "rt-1234567890"]);
+        // 还没有令牌的 OAuth 记录：没有要遮的
+        assert!(values_in(&json!({"client": {"client_id": "client-1234567"}}).to_string()).is_empty());
+        // 密钥文件：私钥要遮，项目名、网址不遮
+        let sa = json!({"type": "service_account", "project_id": "my-project-1", "private_key_id": "abcdef123456", "private_key": "-----BEGIN-----\nxyz", "token_uri": "https://oauth2.example.com/token"}).to_string();
+        assert_eq!(values_in(&sa), ["-----BEGIN-----\nxyz"]);
+        assert_eq!(values_in("plain-value-1"), ["plain-value-1"]);
+        assert_eq!(values_in("{not json"), ["{not json"]);
     }
 
     #[test]
