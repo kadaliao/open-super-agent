@@ -86,6 +86,9 @@ server/crates/osa/src/    服务（osa-server）。每个模块的规则和约�
   providers.rs     模型服务：接口地址加密钥，界面里加的存 settings、密钥进保险库（LLM_KEY_<名字>）
   prices.rs        模型单价和能不能看图：每天从 models.dev 取一次
   observe.rs       观测页：费用、用量、速度、出错，都从现成的记录算
+  fallback.rs      备用模型和每个 Bot 自己的模型：这一轮、这个任务用哪个，出错换不换、歇多久
+  localmodels.rs   找本机在跑的模型服务（按接口的指纹认，不靠端口猜）
+  netproxy.rs      网络代理：往外发请求的 HTTP 客户端、WebSocket 拨号、子进程的代理变量都从这里拿；不抓内网的检查也在这
   vault.rs         保险库：Fernet 加密的密钥，主密钥来自 OSA_VAULT_KEY 或 data/vault.key
   security.rs      服务器锁和演示模式：security.exec / security.apps 两个策略
   sandbox.rs       run_code、quick_code：电脑里跑，或者本机的受限子进程（macOS sandbox-exec，Linux bwrap / unshare）
@@ -93,6 +96,8 @@ server/crates/osa/src/    服务（osa-server）。每个模块的规则和约�
   i18n.rs          界面语言：t() 按中文原文查 osa/locales/en.json；server/scripts/check_i18n.py 检查前后端的翻译
   backup.rs        备份与迁移：加密的备份文件、恢复前检查、启动时换上、命令行
   approvals.rs     确认卡片：写操作确认（approval）、请你帮忙（help）
+  secrets.rs       密钥：request_secret 卡片、命令里用密钥（经标准输入进环境变量）、脱敏（流式的也换）、认出粘贴的密钥；前端的 secretDetect.ts 是同一张表
+  mcp_extras.rs    应用中途提问（elicitation）变成卡片、应用的提示词模板进 / 菜单
   mcp_hub.rs       MCP 连接（本机命令 / 远程地址）、OAuth 登录授权与令牌刷新、工具命名（<server>__<tool>）、deny / confirm 规则
   catalog/         应用市场的目录：读取和检查清单，按模板生成连接配置（osa-server check 检查所有清单）
     checks.rs      添加应用前的检查（邮箱先试登录一次）
@@ -100,13 +105,16 @@ server/crates/osa/src/    服务（osa-server）。每个模块的规则和约�
   builtin.rs       内置工具的注册：web_search、search_posts、fetch_url、save_page、read_page、page_data、send_file、generate_image、generate_video、search_memory、use_skill、
                    定时任务和事件的几个、run_code、quick_code
   tools.rs         内置的网页工具：web_search、fetch_url 的入口，内网地址和不用的网站的检查，直接抓网页
+  doctext.rs       从对话里发的文件取文字（PDF、Office、CSV、网页、文本）：按内容哈希存 doc_texts，read_file 翻着读；取不准的照实说
   websearch.rs     搜索网页、读网页按配方调各家（默认配方 websearch.yaml：DeepSeek、Exa、Tavily、Brave、博查、SearXNG、DuckDuckGo；读网页 DeepSeek、Jina、直接抓，Reddit、X 这几个网站另有只管它们的），出错换下一家；search_posts 搜 X / Reddit / 小红书的帖子（小红书指给浏览器）；设置 → 搜索和读网页
   unfurl.rs        链接卡片：服务器取网页的标题、摘要、配图（og:*），不抓内网，缓存在 unfurls 表；YouTube 走 oEmbed
   skills.rs        技能：增删改、/名字 解析、展开成给模型的说明、use_skill；带文件的技能包；导出成 .md / zip、分享链接、从文件、zip 或链接（含 GitHub 文件夹）导入；技能市场（osa/catalog/skills）
   templates.rs     Bot 模板：检查、内置模板（osa/templates/*.yaml）、从 Bot 导出、分享、安装
   search.rs        按意思检索记忆和页面：中文两字一组的 FTS5、可选的 embedding、排名融合、search_memory 工具
+  chatsearch.rs    ⌘K 搜索所有对话和发过的文件：不存原文的 FTS5 索引 chat_fts，数据库触发器记改动，后台增量建；search_memory 的 scope: chats
   routines.rs      定时任务和事件的共用部分：触发方式、调度、运行记录、Bot 管它们的工具、旧 triggers 导入
   events.rs        事件：来源目录、参数检查、webhook 地址、轮询、过滤、排队（见 docs/events.md）
+  outhooks.rs      对外通知：听任务、确认卡片、定时任务、看板的事件，签名后 POST，存 outhook_deliveries，退避重试
   sources/         内置的事件来源（webhook、GitHub、订阅源、网页、邮件、日程、天气、地震、行情、公网 IP……）
   watchdog.rs      任务巡检
   config.rs        读取 config.yaml，按角色创建模型客户端
@@ -123,6 +131,9 @@ server/crates/osa/src/    服务（osa-server）。每个模块的规则和约�
     tools.rs       browser_* / computer_* 工具定义、截图消息、给 Worker 的操作说明
   taskstore.rs     任务的过程存下来（task_runs）：接着做、重试、重启后接着做；收件箱和讨论串里给任务的话、ask_user、停服务时等这一步做完、说不准的那一步（doubt）
   board.rs         需求看板和项目：needs、projects、need_tasks 表，卡在哪一列由任务算出来；派任务时归卡、update_need、消息开头的卡片编号、项目记忆的接口
+  reminders.rs     卡片的到期和提醒：到点发卡片、过会儿提醒、错过的补发
+  brief.rs         每日简报：内容由代码算，模型只写开头
+  replydraft.rs    从一条回复起草技能、定时任务
   consolidate.rs   记忆整理：每天 memory.consolidate_at 一次（也能立即跑），删过期的、按组让 filter 模型合并改写、每日摘要，整理前存底（memories_history）、撤销
   docs.rs          文档：交给 Open Agent Docs，先过本服务的登录再转发 /api/v1/* 和分享页，见 docs/configuration.md 的“文档”
   prompts/         提示词（router.txt、state.txt、consolidate.txt……）
@@ -151,7 +162,8 @@ web/src/
   i18n.ts          界面语言：t() 按中文原文查 locales/en.json
   components/      Chat、Thread（讨论串面板）、Composer、Sidebar、BotEditor、Computer（电脑面板和 设置 → Bot 用的电脑）、Settings、Routines（技能和定时任务面板）、
                    Memories（记忆面板）、Library（资料库和分享页）、Groups（新建群聊和群聊面板）、Tasks（任务列表和过程）、Markdown、
-                   WebSettings（设置 → 搜索和读网页）、UpdateBar（有新版本的提示）
+                   WebSettings（设置 → 搜索和读网页）、UpdateBar（有新版本的提示）、Palette（⌘K 搜索）、ChatTools（引用、朗读、起草）、Mermaid、
+                   Boundary（一块出错不影响别处）、Proactive（提醒卡、简报）、SecretCards（密钥卡、应用的提问）、ModelFallbacks、ProxySettings、OutHooks
 ```
 
 ## 数据
@@ -177,6 +189,10 @@ web/src/
 | `channels` | 聊天软件连接：平台、绑定的对话（`chat_id`）、配对的私聊（`peer`）、配对码；token / App Secret 在保险库的 `channel_<id>` |
 | `settings` | 界面里改过的设置；`language` 是界面语言（zh / en）；`image_model` 是画图用的模型（以前叫 `avatar_model`）；`image_edit_model` 是照着图片画用的模型；`video_model` 是生成视频用的模型；`media_link_secret` 是签参考素材临时地址的密钥；`vision_tests` 是设置里“测试”测出来的哪些模型能看图 |
 | `computers` | 电脑后端的引用，例如 Instabox 的机器 id |
+| `doc_texts`、`doc_paths` | 对话里发的文件取出来的文字（按内容哈希，分段）；文件路径对应哪一份。没人引用的一天后清掉 |
+| `chat_fts`、`chat_fts_dirty` | 搜索对话的索引和等着重建的消息 id；备份不带，恢复后自动重建 |
+| `outhooks`、`outhook_deliveries` | 对外通知和投递记录（每条留 200 次）；签名密钥在保险库的 `outhook_<id>` |
+| `hook_seen` | 验过签的 webhook 的投递编号，48 小时，去重用 |
 | `unfurls` | 链接卡片的缓存：网址、取到的标题 / 摘要 / 配图 / 站点名 / 图标（JSON）、成功没有、取的时间；成功的留 7 天，失败的 1 小时 |
 
 ## 设计约定

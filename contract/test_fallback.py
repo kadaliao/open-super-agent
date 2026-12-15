@@ -137,6 +137,21 @@ def test_chat_switches_on(fsrv, fake, fws, status, message, why):
     idle(fsrv)
 
 
+@pytest.mark.parametrize("status,headers", [(503, {}), (429, {"retry-after": "30"}), (0, {})])
+def test_switches_without_long_waits(fsrv, fake, fws, status, headers):
+    """有备用时不把客户端自带的重试（5 次、十几秒）等完，也不照着 Retry-After 干等：快速再试一次就换。"""
+    backups(fsrv, "router", "backup-q")
+    name = f"Quick{status}"
+    bot = fsrv.make_bot(name)
+    fake.fail_model("fake-model", status, "busy", headers=headers)
+    fake.script(f"router:{name}", "很快换了")
+    t = time.time()
+    fws.say(bot["chat_id"], "你好")
+    until(lambda: fsrv.find(bot["chat_id"], role="assistant", text="很快换了"), what="备用模型的回复")
+    assert time.time() - t < 6
+    idle(fsrv)
+
+
 def test_chat_bad_request_not_switched(fsrv, fake, fws):
     backups(fsrv, "router", "backup-c")
     bot = fsrv.make_bot("Bad400")

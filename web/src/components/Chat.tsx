@@ -343,7 +343,7 @@ function TaskCard({ m, task, owner, handoffTo, replyTo }: { m: Message; task?: T
   const need = task?.need || m.meta.need_id
   const action = status === 'running' && task?.last_action
   return (
-    <div className={`task-card ${status}${waiting ? ' waiting' : ''}`}>
+    <div className={`task-card ${status}${waiting ? ' waiting' : ''}`} data-message-id={m.id} tabIndex={-1}>
       <div className="task-top">
         <span className={'tag with-dot ' + taskTone({ ...task, status })}>{taskLabel({ ...task, status })}</span>
         <b className="task-name">{name} #{m.id}</b>

@@ -1898,10 +1898,7 @@
   "国内": "China",
   "国际": "International",
   "聚合平台": "Aggregators",
-  "找到了 {name}，{n} 个模型": [
-    "Found {name}, {n} model",
-    "Found {name}, {n} models"
-  ],
+  "找到了 {name}，{n} 个模型": ["Found {name}, {n} model", "Found {name}, {n} models"],
   "找到了 {name}，还没有模型": "Found {name}, no models yet",
   "已添加": "Added",
   "添加中…": "Adding…",

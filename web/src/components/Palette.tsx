@@ -27,6 +27,9 @@ const when = (ts: number) => {
   return d.toLocaleDateString(locale, same ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
+// 摘要是消息原文的一截：去掉加粗、代码、标题的 Markdown 记号，读着顺
+const bare = (x: string) => x.replace(/\*\*|`/g, '').replace(/(^|\s)#{1,6}\s/g, '$1')
+
 // 把搜的词在结果里标出来：按空格分开的每个词，不分大小写
 function Mark({ text, q }: { text: string; q: string }) {
   const words = q.trim().split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -103,7 +106,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
     }
     const msgs = res?.messages || []
     for (const h of more ? msgs : msgs.slice(0, FEW)) {
-      out.push({ key: `m${h.id}`, group: t('消息'), icon: face(h), title: <Mark text={h.snippet} q={q} />, sub: where(h), meta: when(h.ts), go: close(() => openChatOrThread(h.chat_id, h.id)) })
+      out.push({ key: `m${h.id}`, group: t('消息'), icon: face(h), title: <Mark text={bare(h.snippet)} q={q} />, sub: where(h), meta: when(h.ts), go: close(() => openChatOrThread(h.chat_id, h.id)) })
     }
     if (!more && msgs.length > FEW) {
       out.push({ key: 'more', group: t('消息'), icon: <Icon name="chevron" size={16} />, title: t('再看 {n} 条消息', { n: msgs.length - FEW }), go: () => setMore(true) })

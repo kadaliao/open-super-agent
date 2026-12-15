@@ -258,6 +258,8 @@ pub struct Client {
     pub retries: u32,
     /// 有备用模型：额度、余额用完不自己重试，马上交给 fallback 换模型（没有备用时照旧重试）
     pub quota_fast: bool,
+    /// 对方让等（Retry-After）超过这么多秒就不等了，直接报错
+    pub max_wait: f64,
 }
 
 impl Client {
@@ -270,6 +272,7 @@ impl Client {
             timeout: None,
             retries: RETRIES,
             quota_fast: false,
+            max_wait: 60.0,
         })
     }
 
@@ -324,7 +327,8 @@ impl Client {
                 }
                 Err(e) => (true, None, self.err(None, e.to_string(), e.is_timeout())),
             };
-            if !retry || attempt >= self.retries {
+            // 最长肯等 60 秒；更长的照旧按自己的间隔重试。肯等得短（有备用）的，超过了就不等
+            if !retry || attempt >= self.retries || (self.max_wait < 60.0 && wait.is_some_and(|w| w > self.max_wait)) {
                 return Err(err);
             }
             let backoff = match wait {
@@ -526,6 +530,7 @@ async fn list_models(base_url: &str, key: &str) -> Result<Value, ApiError> {
         timeout: Some(Duration::from_secs(15)),
         retries: 0,
         quota_fast: false,
+        max_wait: 60.0,
     };
     let v = c.get_json("models").await?;
     let mut ids = Vec::new();
@@ -788,6 +793,7 @@ pub async fn test(provider_name: &str, model: &str, kind: &str, role: &str) -> R
         timeout: Some(Duration::from_secs(60)),
         retries: 0,
         quota_fast: false,
+        max_wait: 60.0,
     };
     let mut t0 = Instant::now();
     let ms = |t0: Instant| t0.elapsed().as_millis() as i64;

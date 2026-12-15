@@ -35,6 +35,9 @@
 - **GitHub 推送**：在仓库的 Settings → Webhooks 里填上事件的地址。能选要哪些事件（issue、PR、评论、审查、推送、发布、Actions、讨论、点星、fork），
   默认忽略机器人、Actions 只管失败的；GitHub 发来的 JSON 会整理成一两行人话再给 Bot。保存后 GitHub 先发一个 ping，运行记录里显示“地址配好了”就通了。
   可以填 Secret 校验签名。
+- **验签**（可选）：“收到 Webhook”也能验，选一种方式、填上密钥：GitLab、Stripe、Linear、Sentry、通用 HMAC-SHA256、Bearer 令牌。
+  签名不对、时间戳和现在差 5 分钟以上的拒绝（401）；带投递编号的 48 小时内只处理一次，GitHub 填了 Secret 的也一样。不选就和以前一样，只认地址。
+  通用 HMAC 的签名放在 `X-Signature-256`、`X-Webhook-Signature`、`X-Hub-Signature-256` 这类请求头里，签的是请求正文（十六进制、`sha256=` 开头或 base64 都行），或者 `t=<秒>,v1=<签名>`（签的是 `<秒>.<正文>`）。
 
 **地址**：每个事件有自己的地址 `https://你的域名/hooks/<随机密钥>`，在事件的编辑页里复制。**地址本身就是密钥**：不用设 `OSA_WEBHOOK_TOKEN`，
 不用加请求头（GitHub、表单、监控服务大多加不了），从外网也能调。别把地址公开；泄露了在编辑页点“换一个地址”，旧地址马上失效。
@@ -82,6 +85,34 @@ curl -X POST https://你的域名/hooks/<随机密钥> -H 'content-type: applica
   **现在看一次**：只去看，有新的才交给 Bot。
 - 列表上写着上次什么时候看的、出了什么错（地址打不开、登录失败、额度用完），排队了几条；每个保留最近 20 次运行记录，点“记录”看。
 - 参数里的密码、授权码、token 存进保险库，事件里只留引用；删事件时一起删。导出 Bot 模板时不带地址的密钥和这些值。
+
+## 对外通知
+
+反过来，把这里发生的事推给别的服务：设置 → 对外通知，填网址、选要哪些事。可以接 n8n、Zapier 或自己的程序。
+
+| 事件 | 什么时候 |
+|---|---|
+| `task.done`、`task.failed` | 后台任务做完、失败（“无新内容”的不算，你自己取消的不算） |
+| `approval.pending`、`approval.resolved` | 有事等你处理（确认、提问、接手）、已经处理 |
+| `routine.finished` | 定时任务或事件跑完一次 |
+| `card.done` | 需求卡完成 |
+
+每次 POST 一段 JSON：`{"id": …, "event": "task.done", "time": "2026-12-15T09:00:00Z", "data": {…}}`。请求头有：
+
+- `X-OSA-Event`：事件名；
+- `X-OSA-Delivery`：这次投递的编号，重发时不变，拿它去重；
+- `X-OSA-Signature-256`：`t=<秒>,v1=<签名>`，签名是用密钥对 `<秒>.<请求正文>` 做 HMAC-SHA256 的十六进制。密钥在添加时显示一次，之后看不到，记得存好。
+
+```python
+import hmac, hashlib, time
+def ok(secret: str, header: str, body: bytes) -> bool:
+    p = dict(x.split("=", 1) for x in header.split(","))
+    want = hmac.new(secret.encode(), p["t"].encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, p["v1"]) and abs(time.time() - int(p["t"])) < 300
+```
+
+回 2xx 算送到。回 4xx（408、429 除外）不再重试；其他情况 30 秒后重试，间隔翻倍，最长 1 小时，8 次还不行就放弃。服务重启后接着发。
+每条通知留最近 200 次投递，能看内容、手动重发；点“发测试”发一条 `ping`。确认卡片只带工具名和任务目标，不带参数；密钥不会发出去。
 
 ## 写一个新来源
 

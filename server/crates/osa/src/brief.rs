@@ -2,7 +2,7 @@
 //!
 //! 存成主 Bot 的一条定时任务（routines 表，trigger = {kind: "brief", times: ["08:00"], days: [...], quiet}），
 //! 暂停、运行记录、观测、备份都和别的定时任务一样；只是不派任务、不给模型工具：
-//! 1. `collect(now)` 从现成的记录里算好要说的（不碰模型，单独测）：等你处理的（确认、提问、接手）、过期和今天到期的卡、
+//! 1. `collect(now)` 从现成的记录里算好要说的（不碰模型，单独测）：等你处理的（确认、提问、接手，和看板上停在“等你处理”的卡）、过期和今天到期的卡、
 //!    过去一天做完和没做完的任务、今天还要跑的定时任务、今天的日程（接了日程来源的）、昨天花了多少；
 //! 2. 没什么要说的（`Brief::is_empty`：定时任务和花费不算）而且开着 quiet（“没什么要说的就不发”，默认开）：不发，
 //!    运行记录写“没有新内容”。这由代码判断，不问模型。“现在来一份”（source=test）总是发；
@@ -73,9 +73,11 @@ pub struct Brief {
 }
 
 impl Brief {
-    /// 没什么要说的：等你处理的、到期的、做完和没做完的、日程都没有（今天要跑的定时任务、花费不算）
+    /// 没什么要说的：等你处理的、到期的、做完和没做完的、日程都没有（今天要跑的定时任务、花费不算）。
+    /// 看板上一直停在“等你处理”的卡也不算：放着没理的旧卡不该天天叫你，有别的要说时才一起列出来
     pub fn is_empty(&self) -> bool {
-        [&self.waiting, &self.overdue, &self.due_today, &self.done, &self.failed, &self.events].iter().all(|v| v.is_empty())
+        self.waiting.iter().all(|i| i.kind == "need")
+            && [&self.overdue, &self.due_today, &self.done, &self.failed, &self.events].iter().all(|v| v.is_empty())
     }
 
     fn count(&self, k: &str) -> usize {
@@ -112,6 +114,31 @@ fn waiting() -> Vec<Item> {
             Item { kind, id: a["id"].as_i64().unwrap_or(0), title, bot_id: a["bot_id"].as_i64(), chat_id: a["chat_id"].as_i64(), ..Default::default() }
         })
         .collect()
+}
+
+/// 看板“等你处理”那一列里，不在待确认列表里的卡：任务没做完、中断了，或者 Bot 直接回了话等你看。
+/// 在 `listed` 里的任务、`cards` 里的卡别的段落已经写了，不重复
+fn waiting_cards(listed: &HashSet<i64>, cards: &HashSet<i64>) -> Vec<Item> {
+    let mut out = vec![];
+    for r in db::rows("select id from needs where archived=0 and status not in ('done', 'cancelled') order by id", []) {
+        if cards.contains(&r.i(0)) {
+            continue;
+        }
+        let Some(c) = board::card(r.i(0)).filter(|c| c["column"] == "waiting") else { continue };
+        let tasks = c["tasks"].as_array().cloned().unwrap_or_default();
+        if tasks.iter().any(|t| !t["waiting_kind"].is_null() || t["id"].as_i64().is_some_and(|i| listed.contains(&i))) {
+            continue;
+        }
+        out.push(Item {
+            kind: "need".into(),
+            id: r.i(0),
+            title: py::head(c["title"].as_str().unwrap_or(""), 120),
+            key: c["key"].as_str().map(String::from),
+            bot_id: c["assignee_bot_id"].as_i64().or_else(|| bots::primary().and_then(|p| p["id"].as_i64())),
+            ..Default::default()
+        });
+    }
+    out
 }
 
 /// 有到期时间、还没做完的卡（今天结束以前到期的）：(过期的, 今天到期的)
@@ -228,11 +255,13 @@ pub fn collect(now: f64) -> Brief {
     let (day0, day1) = reminders::today(now);
     let (yday0, _) = reminders::today(day0 - 1.0);
     let mut b = Brief { date: py::strftime_at(now, "%Y-%m-%d"), ..Default::default() };
-    b.waiting = cap(&mut b, "waiting", waiting());
     let (over, today) = due_cards(now, day1);
+    let (done, failed) = finished(now - 86400.0, now);
+    let mut wait = waiting();
+    wait.extend(waiting_cards(&failed.iter().map(|i| i.id).collect(), &over.iter().chain(&today).map(|i| i.id).collect()));
+    b.waiting = cap(&mut b, "waiting", wait);
     b.overdue = cap(&mut b, "overdue", over);
     b.due_today = cap(&mut b, "due_today", today);
-    let (done, failed) = finished(now - 86400.0, now);
     b.done = cap(&mut b, "done", done);
     b.failed = cap(&mut b, "failed", failed);
     b.routines = cap(&mut b, "routines", routines_today(now, day1));

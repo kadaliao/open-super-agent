@@ -8,6 +8,12 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 - **Multiple Bots**: each has its own name, avatar, persona and conversation. Replies stream in, and the model's reasoning can be expanded or collapsed.
   Upload an avatar, or have AI draw one from the Bot's name and role.
+- **Stop mid-reply**: press the stop button while a Bot is replying (or Esc with an empty message box). What it has written stays, marked "Stopped", and tasks already under way keep going. In chat apps, send `/stop`.
+- **Quote**: select some text in a message and choose **Quote**, so the Bot knows which sentence you mean; click a quote to jump back to the original. On a phone, quote a whole message from its "⋯" menu.
+- **Drafts and long text**: unsent text is kept per conversation, through switching and reloading. Pasting more than 8,000 characters turns it into an attachment, which you can turn back into text.
+- **Diagrams and reading aloud**: Mermaid code in a reply is drawn as a diagram, with its source, a larger view and an SVG download. Replies can be read aloud with the browser's own voices, at no cost.
+- **Search everything**: press `⌘K` (`Ctrl+K` on Windows, the magnifier at the top of the sidebar on a phone) to search all conversations, text inside the files you sent, the library, request cards, Bots and settings pages.
+  Narrow it to one Bot, and click a result to jump to that message. Bots can look through past conversations too, but only the ones they took part in.
 - **Threads**: reply to any message in a side thread to dig into it without derailing the main chat. When a bot replies in a thread,
   a reminder floats at the bottom of the chat and opens it in one click; the Threads button at the top lists every thread in the chat.
   Unread replies survive reloads and sync across devices, and clear everywhere once you read them.
@@ -53,7 +59,7 @@ The README lists the highlights; this is the full list. For setup see [Configura
   - **Tidied up every night**: expired notes are removed, duplicates merged, outdated ones rewritten, and the day's work is written up as a daily digest.
     The memory panel has **Tidy up now**, and **Undo** if you don't like the result.
   - Start a **new topic** to drop old messages from the context while keeping memories.
-  - Memories and the library are searchable by meaning, and Bots look up past notes and pages on their own.
+  - Memories and the library are searchable by meaning, and Bots look up past notes, pages and conversations on their own.
 
 ![The group chat “2.0 launch team”: Nova hands the three pricing differences Radar picked to Quill, and Quill writes the opening of the announcement from those numbers and saves it to the library](images/chat-group.webp)
 
@@ -74,6 +80,9 @@ The README lists the highlights; this is the full list. For setup see [Configura
 - **Drag to act**: drag from To do to In progress to start, or onto Done to mark it done (if tasks are still running you're asked first). On a phone you see one column at a time and use the buttons on the card.
 - Filter by project and creation date, search numbers, titles and descriptions; archive finished cards and bring them back from the archive.
 - **Card page**: description, what you said, questions waiting for you, results, and the tasks behind it. Title, description, project, assignee and "Start after" can all be changed.
+- **Due dates and reminders**: a card can have a due date and a reminder. Or just say "remind me at 10 tomorrow to follow up on the contract", which makes a To do card without starting a task.
+  When it's time, a card shows up in the chat with a push notification: **Done**, **Start now** or **Remind me later** (in an hour, tomorrow, next Monday). Reminders missed while the server was down are sent once it's back.
+  The board shows due dates, marks overdue cards in red, and can show only what's due today or overdue.
 - **Wired into the chat**:
   - When a Bot starts a task for something you asked in chat, it makes a card titled with what you'll get; tasks from the same turn share one card.
   - Start a message with a card number ("OPC-12 add the UK too") and, if exactly one task is running on that card, the message goes straight to it.
@@ -125,10 +134,12 @@ The README lists the highlights; this is the full list. For setup see [Configura
   - Notion, flomo, Tencent Docs, DingTalk, TickTick, Todoist and others: one click and an account login.
   - Gmail, QQ Mail, Feishu, WeCom and GitHub: a single password, token or link.
   - Slack: a small app you create once. Any MCP server works too.
+  - When an app needs something from you halfway (a form to fill in, a page to sign in on), it becomes a card in the chat that names the app; prompt templates that come with an app are in the `/` menu.
   - Mention one in chat with `@app`. Each app is a single manifest file, so [listing a new one](apps.md) (Chinese) takes a PR, no code.
 - **Skills**: reusable procedures invoked with `/name`.
   - Ask a Bot to save what it just did as a skill, or edit skills in the side panel.
   - **Teach a task**: do it once yourself on the computer, and the Bot turns the recording into a draft skill for you to review.
+  - **Draft from a reply**: in a reply's "⋯" menu, "Make a skill" or "Make a routine" drafts one from how that turn was done; nothing is saved until you've reviewed it.
   - Export a skill as a file or share it by link, and others install it by pasting the link; `SKILL.md` files from Claude and similar tools import as is.
   - No need to remember names: when a request is what one of its skills is for, the Bot fetches the steps itself and follows them.
   - Skills can carry scripts and reference files (`scripts/`, `references/`), imported and exported as a zip or a GitHub folder link; scripts run in the computer's workspace folder.
@@ -152,6 +163,8 @@ The README lists the highlights; this is the full list. For setup see [Configura
 - **Images and files**:
   - Attach files in chat: images show as thumbnails, other files as cards.
   - When the chat model can see images, the Bot looks at your image directly instead of starting a task.
+  - Files too: send a PDF, Word, Excel, PowerPoint, CSV, web page, code or text file and ask about it, with no task and no computer involved. For long files the Bot sees the beginning and an outline, then turns to the pages it needs.
+    It can't read text from scanned PDFs, encrypted files or old `.doc` / `.xls` / `.ppt` files, and says so.
   - Bots can also send screenshots, spreadsheets and documents from the computer into the chat.
 - **Drawing**: say "draw a ...", and the Bot first shows a card with the prompt, model and price; once you allow it, the image arrives in seconds. Download it or use it as an avatar.
   It can also draw from images: send a picture and say "make it a watercolor" or "swap the background", or ask it to keep editing the one it just drew.
@@ -168,6 +181,8 @@ The README lists the highlights; this is the full list. For setup see [Configura
   See [Events](events.md) (Chinese).
 - Each event has its own webhook address, and the address is the secret, so GitHub, forms and monitoring tools can call it directly.
   Events go through keyword filters, then a cheap model decides whether to act; several at once are handled in one run, and ones that arrive mid-run are queued, not dropped.
+- **Daily brief** (off by default): turn it on in the main Bot's Routines tab and pick the time and days. It tells you what's waiting for you, cards due today or overdue, what finished or failed yesterday, today's routines and what you spent, each linked to its source.
+  The list is computed by the server and the model only writes the opening lines; on days with nothing to say, nothing is sent.
 - Pause, resume and test them; the last 20 runs are kept. Settings → Automation lists every Bot's routines and events with an on/off switch for each.
 - Create one by saying "every day at 9, ..." or "tell me when this page changes". You can also just ask "what routines do I have", "move the brief to 8:30 on weekdays", "pause the github one" or "delete it", including from a chat app. The main Bot manages every Bot's routines and events ("pause all routines"); other Bots manage only their own.
 
@@ -177,6 +192,9 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 - **Asks before acting**: write operations show a card first (allow once / deny / always allow), with rules you manage in Settings.
 - **Vault**: secrets are stored encrypted and never enter the chat.
+  - When a Bot needs a key, you get a card to type it into; the value goes straight to the vault and the model never sees it. Paste a key into the message box and you're offered to store it instead.
+  - Bots can use vault secrets in commands and code. It asks every time, showing which secret and which command.
+  - Vault values that turn up in tool results or task steps are replaced with `[保险库:name]`.
 - **Visible cost**: tokens and money tracked per role, task and day (see Insights), with a daily budget.
 - **Insights**: the Insights page in the sidebar covers today, 7 days, 30 days or everything, for all Bots or just one:
   - Cost (compared with the previous period), tokens and cache hits, tasks with success rate and average time, routine runs, time to first word, and error counts
@@ -186,6 +204,7 @@ The README lists the highlights; this is the full list. For setup see [Configura
   - A log of individual model calls you can export as CSV
 
   ![The Insights page: today's spend, tokens, tasks and time to first reply, hourly spend, and spend per Bot](images/observe.webp)
+- **Outgoing webhooks**: when a task finishes or fails, something waits for you, a routine ends or a card is done, a signed JSON request goes to a URL you choose, for n8n, Zapier or your own code; failed deliveries are retried and logged. See [Outgoing webhooks](events.md#对外通知) (Chinese).
 - **Watchdog**: cancels tasks that stall, loop or exceed the budget.
 - **Login**: set `OSA_PASSWORD` to require a login. With or without it, other websites can't use your browser to reach the service. See [SECURITY.md](../SECURITY.md).
 
@@ -206,10 +225,13 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 ## Models, languages and data
 
-- **Any model**: add model providers in Settings (DeepSeek, OpenAI, OpenRouter, SiliconFlow, Alibaba Bailian, Zhipu, Kimi, Ollama,
-  or any OpenAI-compatible endpoint), paste an API key and test it in one click. Pick a model per role; prices are fetched automatically.
+- **Any model**: add model providers in Settings (43 presets including DeepSeek, OpenAI, OpenRouter, SiliconFlow, Alibaba Bailian, Zhipu and Kimi,
+  or any OpenAI-compatible endpoint), paste an API key and test it in one click. Ollama, LM Studio, llama.cpp and vLLM running on this machine are found automatically and added with one click.
+  Pick a model per role, or for a single Bot; prices are fetched automatically.
+- **Fallback models**: line up fallbacks for chat and for background tasks. When the main model is rate-limited, out of credit, unreachable or its key stops working, the next one takes over, and it switches back once the main one recovers. A note under the reply says which model stepped in and why.
 
   <img src="images/settings-models.webp" width="640" alt="Settings → Models: the DeepSeek provider connected, a model picked for chat, background tasks and Heavy merging, with prices and image support">
+- **Network proxy**: if Telegram or OpenAI can't be reached from your network, set a proxy in Settings. It applies right away, while local and LAN addresses stay direct.
 - **English and Chinese**: the UI, notifications and chat-app messages come in both languages; switch in Settings. In the English UI, Bots reply in English by default.
 - **Light / dark**: follows the system by default, or pick one under "Theme" at the bottom left of Settings. Each device remembers its own choice; the desktop and iPhone apps switch their title bar and status bar too.
 - **Backup and migration**: export all data, secrets included, as one encrypted file and upload it on the new machine to carry on;

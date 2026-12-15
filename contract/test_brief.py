@@ -99,6 +99,21 @@ def test_run_now(srv, fake):
         assert c.execute("select count(*) from llm_calls where role='filter' and bot_id=?", (p["id"],)).fetchone()[0] >= 1
 
 
+def test_waiting_cards_listed(srv, fake):
+    """看板上停在“等你处理”的卡（Bot 直接回了话等你看）：简报里也写着，和看板对得上。"""
+    p = primary(srv)
+    fake.script(f"router:{p['name']}", "直播标题想好了：潮汐来了")
+    nid = srv.post("/api/needs", {"title": "想一个直播标题", "start": True})["id"]
+    until(lambda: srv.get(f"/api/needs/{nid}")["column"] == "waiting", what="等你处理")
+    before = len(briefs(srv, p["chat_id"]))
+    fake.script("other", "早上好")
+    srv.post("/api/brief/run")
+    m = until(lambda: len(briefs(srv, p["chat_id"])) > before and briefs(srv, p["chat_id"])[-1], what="简报发出来")
+    it = [x for x in m["meta"]["brief"]["waiting"] if x["kind"] == "need"]
+    assert [x["id"] for x in it] == [nid] and "想一个直播标题" in m["content"]
+    srv.post(f"/api/needs/{nid}/done")
+
+
 def test_model_down_sends_plain(srv, fake):
     p = primary(srv)
     rid = srv.get("/api/brief")["id"]

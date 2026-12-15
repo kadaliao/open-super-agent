@@ -112,7 +112,7 @@ docker compose --profile https up -d
   ```
 
   `NPM_REGISTRY` 和 `PYPI_INDEX` 也会写进镜像，运行时 npx / uvx 下载应用同样走它们。
-- 要用 Telegram 时设代理。宿主机上的代理写成 `HTTPS_PROXY=http://host.docker.internal:7890`，代理要允许局域网连接（比如 Clash 的“允许局域网”）。
+- 要用 Telegram 时设代理：在 设置 → 网络代理 里填，或者写进 `.env` 的 `HTTPS_PROXY`。宿主机上的代理写成 `http://host.docker.internal:7890`，代理要允许局域网连接（比如 Clash 的“允许局域网”）。
 
 ## 常见问题
 
@@ -123,7 +123,7 @@ docker compose --profile https up -d
 | 镜像构建成了 amd64，或者电脑启动报平台不匹配 | 环境里设了 `DOCKER_DEFAULT_PLATFORM`，`unset` 之后重新构建 |
 | 文件夹应用要访问宿主机上的目录 | 应用跑在服务的容器里，只看得到容器里的路径。在 `compose.yaml` 的 `volumes` 里把目录挂进去（比如 `- ~/Documents:/mnt/docs`），添加应用时填 `/mnt/docs` |
 | 连宿主机上的 Ollama | 设置 → 模型 → 添加 → Ollama，地址改成 `http://host.docker.internal:11434/v1` |
-| 设置里的单价一直是“没有单价” | 容器连不上 models.dev（国内网络常见）：在 `.env` 里设 `HTTPS_PROXY`，或者把单价写进 `config.yaml` 的 `pricing.models` |
+| 设置里的单价一直是“没有单价” | 容器连不上 models.dev（国内网络常见）：在 设置 → 网络代理 里设好代理，或者把单价写进 `config.yaml` 的 `pricing.models` |
 
 ## 安全
 

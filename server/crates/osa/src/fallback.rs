@@ -2,7 +2,7 @@
 //!
 //! - 一个角色（router / worker / reviewer / filter）的候选是一串：首选（Bot 自己选的，没选就是设置里的）在前，
 //!   `roles.<角色>.fallbacks: [{provider, model}]` 跟在后面。服务被删了的跳过。没有备用时只有一个候选，行为和以前一样。
-//! - 还没出字时出错，按 `decide` 判断换不换：额度或余额用完、限流（HTTP 客户端自带的重试之后）、5xx、连不上、超时、
+//! - 还没出字时出错，按 `decide` 判断换不换：额度或余额用完、限流（自己先快速再试一次；后面没有备用了才照 HTTP 客户端原来的次数重试）、5xx、连不上、超时、
 //!   密钥无效、模型不存在就换；请求本身有问题的 400 不换。换下来的冷却一阵（对方说了时间就到那时，额度 1 小时，限流 1 分钟，
 //!   其他按连续失败次数 30 秒、2 分钟、10 分钟、30 分钟），冷却记在内存里，重启就清了。
 //! - 一轮对话、一个任务里换了就不换回来（`Run` 只往后找）；下一轮、下一个任务从首选开始挑第一个没在冷却的。
@@ -289,12 +289,18 @@ pub struct Cand {
     pub kwargs: Map<String, Value>,
     /// 后面还有备用：额度用完不让 HTTP 客户端自己重试
     pub fast: bool,
+    /// 后面还有能换的：自己最多再试一次，对方让等好几秒的也不等，马上换（不然一个连不上的服务要先等十几秒）
+    pub more: bool,
 }
 
 impl Cand {
     pub fn client(&self) -> anyhow::Result<Client> {
         let mut c = Client::for_provider(&self.provider)?;
         c.quota_fast = self.fast;
+        if self.more {
+            c.retries = 1;
+            c.max_wait = 3.0;
+        }
         Ok(c)
     }
 }
@@ -401,11 +407,12 @@ pub fn chain(role: &str, bot: Option<i64>) -> Vec<Cand> {
             list.push((p, m));
         }
     }
-    let fast = list.len() > 1;
+    let n = list.len();
     list.into_iter()
-        .map(|(p, m)| {
+        .enumerate()
+        .map(|(i, (p, m))| {
             let kwargs = if p == rp && m == rm { config::call_kwargs(role) } else { Map::new() };
-            Cand { provider: p, model: m, kwargs, fast }
+            Cand { provider: p, model: m, kwargs, fast: n > 1, more: i + 1 < n }
         })
         .collect()
 }

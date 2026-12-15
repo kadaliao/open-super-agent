@@ -6,7 +6,7 @@
 //! - 本机、局域网（不是公网的 IP）、不带点的主机名（Docker Compose 的服务名）、`.local`、`host.docker.internal` 始终直连，不管怎么设。
 //! - 改了马上生效：每个请求按当时的设置选代理（reqwest 的 `Proxy::custom`）；设置变了 GEN 加 1，`Shared` 缓存的客户端下次取时重建，
 //!   丢掉连着旧代理的连接池。已经连着的长连接（聊天软件的 WebSocket、远程 MCP）断了重连时才换。
-//! - 推送中转（osa-relay）、连本机的（CDP、Docker、Open Agent Docs）用 `direct()`，不走代理。
+//! - 推送中转（osa-relay）、连本机的（CDP、Docker）用 `direct()`，不走代理；文档服务用 `client()`，在本机时自动直连。
 //! - 不抓内网的检查：走代理时域名由代理解析，`check_url` 先在本机解析、是内网就拦；本机解析不了又要走代理的也拦（说不清它是什么）。
 //!   直连时 `guarded()` 的解析器在连接的那一刻再查一遍（防 DNS 重绑定）；SOCKS5（不带 h）由本机解析，同样经过这个解析器；
 //!   HTTP 代理和 socks5h 由代理解析，只有事先那一次检查。
