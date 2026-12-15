@@ -869,6 +869,53 @@
    "group": "",
    "has_when": true,
    "owner": "builtin"
+  },
+  {
+   "name": "add_need",
+   "schema": {
+    "type": "function",
+    "function": {
+     "name": "add_need",
+     "description": "把用户要以后做、要跟进的一件事记成看板上的一张待办卡（不派任务），可以带到期时间和提醒时间：到点会在对话里提醒用户，卡片上能点完成、开始做、过会儿提醒。现在就要做的事用 dispatch；只是到点叫一声、没有事要跟进的用 create_routine（once）。",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "这件事，一句话（用用户的语言），比如“跟进合同”"
+       },
+       "body": {
+        "type": "string",
+        "description": "可选：背景、细节"
+       },
+       "due": {
+        "type": "string",
+        "description": "可选：到期时间，本地时间 YYYY-MM-DD HH:MM（24 小时制）"
+       },
+       "remind": {
+        "type": "string",
+        "description": "可选：什么时候提醒用户，格式同上；不写就在到期时提醒"
+       },
+       "project": {
+        "type": "string",
+        "description": "可选：项目编号"
+       }
+      },
+      "required": [
+       "title"
+      ]
+     }
+    }
+   },
+   "where": [
+    "router"
+   ],
+   "gated": false,
+   "parallel": 0,
+   "describe": "",
+   "group": "",
+   "has_when": false,
+   "owner": "builtin"
   }
  ],
  "router_tools": [
@@ -1376,7 +1423,7 @@
    "type": "function",
    "function": {
     "name": "update_need",
-    "description": "改看板上的卡：rename 改标题（title），merge 把这张并进另一张（into，任务跟过去），cancel 取消（还在做的任务停掉），done 标成完成，move 移到别的项目（project，空着是移出项目）。主 Bot 能改所有卡，别的 Bot 只能改交给它的。",
+    "description": "改看板上的卡：rename 改标题（title），merge 把这张并进另一张（into，任务跟过去），cancel 取消（还在做的任务停掉），done 标成完成，move 移到别的项目（project，空着是移出项目），schedule 改到期时间（due）和提醒时间（remind），写 none 是去掉。主 Bot 能改所有卡，别的 Bot 只能改交给它的。",
     "parameters": {
      "type": "object",
      "properties": {
@@ -1391,7 +1438,8 @@
         "merge",
         "cancel",
         "done",
-        "move"
+        "move",
+        "schedule"
        ]
       },
       "title": {
@@ -1405,6 +1453,14 @@
       "project": {
        "type": "string",
        "description": "move 时：项目编号，空着是移出项目"
+      },
+      "due": {
+       "type": "string",
+       "description": "schedule 时：到期时间，本地时间 YYYY-MM-DD HH:MM，none 是去掉"
+      },
+      "remind": {
+       "type": "string",
+       "description": "schedule 时：提醒时间，格式同上；不写提醒的卡在到期时提醒"
       }
      },
      "required": [

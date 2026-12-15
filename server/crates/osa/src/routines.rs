@@ -57,6 +57,14 @@ pub fn is_running(rid: i64) -> bool {
     RUNNING.lock().contains_key(&rid)
 }
 
+/// 不派任务、自己跑的（每日简报，brief.rs）：记上 / 去掉“正在跑”
+pub fn set_running(rid: i64, run_id: Option<i64>) {
+    match run_id {
+        Some(r) => RUNNING.lock().insert(rid, r),
+        None => RUNNING.lock().remove(&rid),
+    };
+}
+
 pub fn migrate() {
     db::batch(
         "create table if not exists routines(
@@ -86,7 +94,8 @@ fn row_out(r: &[Value]) -> Value {
     let t = r.j(5);
     let mut out = json!({"id": i, "bot_id": r[1], "name": r[2], "prompt": r.s(3), "skill": r.s(4), "trigger": t,
         "enabled": r.i(6) != 0, "next_run": r[7], "created": r[8], "updated": r[9], "running": is_running(i),
-        "last_run": last_run(i), "category": if t["kind"] == "event" { "event" } else { "schedule" }, "describe": describe(&t, None)});
+        "last_run": last_run(i), "category": match t["kind"].as_str() { Some("event") => "event", Some("brief") => "brief", _ => "schedule" },
+        "describe": describe(&t, None)});
     if t["kind"] == "event" {
         let src = events::get_source(t["source"].as_str().unwrap_or(""));
         let mut e = events::state_of(i);
@@ -210,6 +219,11 @@ pub fn clean_trigger(t: &Value, old: &Value) -> Result<Value, String> {
             Ok(json!({"kind": "every", "minutes": m}))
         }
         "event" => events::clean(&t, old),
+        // 每日简报（brief.rs）：一个时间、周几、没什么要说的就不发（默认开）
+        "brief" => {
+            let quiet = t.get("quiet").is_none_or(|q| q.is_null() || py::truthy(q));
+            Ok(json!({"kind": "brief", "times": [times_of(&t)?[0].clone()], "days": int_list(&t["days"], 1, 7)?, "quiet": quiet}))
+        }
         _ => Err(t!("触发方式只能是 once（某个时间点一次）、daily（每天定时）、monthly（每月几号）、every（每隔几分钟）或 event（事件）")),
     }
 }
@@ -225,7 +239,7 @@ fn days_ahead(trig: &Value, now: f64, span: i64) -> Vec<NaiveDate> {
     let mut out = vec![];
     for add in 0..span {
         let d = base + chrono::Duration::days(add);
-        if trig["kind"] == "daily" {
+        if trig["kind"] == "daily" || trig["kind"] == "brief" {
             let days = ints("days");
             if !days.is_empty() && !days.contains(&(d.weekday().num_days_from_monday() as i64 + 1)) {
                 continue;
@@ -250,9 +264,9 @@ pub fn next_after(trig: &Value, now: f64) -> Option<f64> {
             let src = events::get_source(trig["source"].as_str().unwrap_or(""));
             if src.is_some_and(|s| s.mode == POLL) { Some(now) } else { None }
         }
-        k @ ("daily" | "monthly") => {
+        k @ ("daily" | "monthly" | "brief") => {
             let times: Vec<String> = trig["times"].as_array().map(|a| a.iter().map(py::str_of).collect()).unwrap_or_default();
-            for d in days_ahead(trig, now, if k == "daily" { 8 } else { 63 }) {
+            for d in days_ahead(trig, now, if k == "monthly" { 63 } else { 8 }) {
                 for hm in &times {
                     let (h, m) = hm.split_once(':').unwrap_or(("0", "0"));
                     if let Some(ts) = local_ts(d, h.parse().unwrap_or(0), m.parse().unwrap_or(0))
@@ -276,6 +290,11 @@ pub fn describe(trig: &Value, in_lang: Option<&str>) -> String {
     let strs = |k: &str| -> Vec<String> { trig[k].as_array().map(|a| a.iter().map(py::str_of).collect()).unwrap_or_default() };
     match trig["kind"].as_str().unwrap_or("") {
         "event" => events::describe(trig, l),
+        "brief" => {
+            let mut d = trig.clone();
+            d["kind"] = json!("daily");
+            tl("每日简报，{when}", &[("when", json!(describe(&d, in_lang)))])
+        }
         "once" => tl("{at} 一次", &[("at", trig["at"].clone())]),
         "monthly" => {
             let sep = tl("、", &[]);
@@ -335,7 +354,18 @@ pub fn save(bot_id: i64, data: &Value, rid: Option<i64>) -> Result<Value, String
     if name.is_empty() {
         return Err(t!("名字不能为空"));
     }
-    if prompt.is_empty() && skill.is_empty() {
+    // 每日简报只有一份、只在主 Bot 下面，不和别的定时任务互相改（brief.rs）
+    let brief = trig["kind"] == "brief";
+    if old.is_some() && brief != (cur["trigger"]["kind"] == "brief") {
+        return Err(t!("每日简报不能和别的定时任务互相改"));
+    }
+    if brief && bots::get(bot_id).is_none_or(|b| b["is_primary"] != true) {
+        return Err(t!("每日简报只能放在主 Bot 下面"));
+    }
+    if brief && old.is_none() && crate::brief::row().is_some() {
+        return Err(t!("已经有每日简报了"));
+    }
+    if prompt.is_empty() && skill.is_empty() && !brief {
         return Err(t!("要写清楚做什么，或者选一个技能"));
     }
     if !skill.is_empty() && skill_find(bot_id, &skill).is_none() {
@@ -422,7 +452,7 @@ pub fn record(rid: i64, source: &str, status: &str, detail: &str, task_id: Optio
     id
 }
 
-fn finish(run_id: i64, status: &str, detail: &str) {
+pub fn finish(run_id: i64, status: &str, detail: &str) {
     db::exec(
         "update routine_runs set status=?, detail=?, finished=? where id=?",
         params![status, py::head(detail, 300), py::now(), run_id],
@@ -535,6 +565,9 @@ pub fn last_result(rid: i64) -> String {
 
 /// 运行一次。source：schedule / webhook / event / test
 pub async fn fire(r: Value, source: &str, event: String) -> Value {
+    if r["trigger"]["kind"] == "brief" {
+        return crate::brief::fire(r, source).await;
+    }
     let rid = r["id"].as_i64().unwrap_or(0);
     if is_running(rid) {
         record(rid, source, "skipped", &t!("上一次还没跑完，这次跳过"), None);
@@ -606,6 +639,12 @@ pub async fn tick(now: f64) {
             continue;
         }
         db::exec("update routines set next_run=? where id=?", params![next_after(&r["trigger"], now), rid]);
+        // 每日简报：服务停着错过的，过了那天就不补了
+        if r["trigger"]["kind"] == "brief" && !crate::brief::on_time(next.unwrap_or(now), now) {
+            record(rid, "schedule", "skipped", &crate::brief::missed_note(next.unwrap_or(now)), None);
+            changed(&r);
+            continue;
+        }
         fire(r, "schedule", String::new()).await;
     }
 }
@@ -886,6 +925,9 @@ pub async fn tool_create(c: Call) -> Out {
     let Some(b) = b else { return format!("没建成：{why}").into() };
     if a["kind"] == "event" || py::truthy(&a["source"]) {
         return "没建成：某件事发生时才做的用 create_event".into();
+    }
+    if a["kind"] == "brief" {
+        return "没建成：每日简报由用户在主 Bot 的「定时任务」里打开".into();
     }
     let mut trig = Map::new();
     for k in ["kind", "at", "minutes"] {

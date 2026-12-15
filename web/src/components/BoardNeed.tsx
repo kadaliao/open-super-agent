@@ -12,6 +12,7 @@ import { Icon } from '../icons'
 import { ask } from './Dialog'
 import { useBack } from '../swipe'
 import { dur } from './Observe'
+import { NeedTimes, NewNeedTimes, timesBody } from './Proactive'
 
 const taskStatus = (x: NeedTask) => x.waiting_kind === 'question' ? t('等你回答') : x.waiting_kind === 'help' ? t('请你接手电脑')
   : x.waiting_kind ? t('等你确认') : ({
@@ -142,6 +143,7 @@ function NeedPage({ id }: { id: number }) {
             </select>
           </label>
           {n.progress && n.progress.total > 0 && <span className="bd-meta-item">{t('完成了')}<b>{t('{done}/{total} 项', { done: n.progress.done, total: n.progress.total })}</b></span>}
+          <NeedTimes n={n} disabled={busy || archived} run={run} />
         </div>
         {started && !ended && <p className="muted small bd-hint">{t('换人只影响以后：已经在做的任务不换，下次开始时交给新选的 Bot。')}</p>}
 
@@ -270,6 +272,8 @@ export function NewNeed({ projects, project, open, onClose, onCreated }: {
   const [proj, setProj] = useState<number | null>(project)
   const [who, setWho] = useState<number | null>(primary?.id ?? null)
   const [after, setAfter] = useState<number[]>([])
+  const [due, setDue] = useState('')
+  const [remind, setRemind] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -283,7 +287,7 @@ export function NewNeed({ projects, project, open, onClose, onCreated }: {
     try {
       onCreated(await createNeed({
         title: title.trim(), body: body.trim() || undefined, project_id: proj,
-        assignee_bot_id: who === primary?.id ? null : who, after, start,
+        assignee_bot_id: who === primary?.id ? null : who, after, start, ...timesBody(due, remind),
       }))
     } catch (e: any) { setErr(e.message); setBusy(false) }
   }
@@ -306,6 +310,7 @@ export function NewNeed({ projects, project, open, onClose, onCreated }: {
             </select>
           </label>
         </div>
+        <NewNeedTimes due={due} remind={remind} setDue={setDue} setRemind={setRemind} />
         {open.length > 0 && <div className="field">{t('在这之后开始（可选）')}
           <div className="bd-after">
             {open.map(x => <label key={x.id} className="check">

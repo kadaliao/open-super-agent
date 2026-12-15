@@ -997,6 +997,7 @@ pub fn render(m: &Value, group: bool) -> Option<String> {
             }
         }
         "note" => Some(format!("ℹ️ {}", strip_brackets(&content))),
+        "reminder" | "brief" => Some(content), // 卡片到点的提醒、每日简报：网页上的按钮这里没有，文字照发
         "bot_created" | "bot_updated" | "bot_deleted" => Some(format!("🤖 {}", strip_brackets(&content))),
         _ => None,
     }

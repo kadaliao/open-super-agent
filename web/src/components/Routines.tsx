@@ -7,6 +7,7 @@ import BotAvatar from './BotAvatar'
 import Markdown from './Markdown'
 import { ask } from './Dialog'
 import { isEnter } from '../keys'
+import { BriefBlock } from './Proactive'
 
 // 英文：Nov 6, 9:05 AM；中文保持 11/06 09:05
 export const when = (ts: number | null) => ts ? new Date(ts * 1000).toLocaleString(locale, lang === 'en'
@@ -320,7 +321,7 @@ export function RoutinesPanel({ bot }: { bot: Bot }) {
   const [edit, setEdit] = useState<Partial<Routine> | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [err, setErr] = useState('')
-  const load = () => api<Routine[]>(`/api/bots/${bot.id}/routines`).then(rs => setList(rs.filter(r => r.category !== 'event')))
+  const load = () => api<Routine[]>(`/api/bots/${bot.id}/routines`).then(rs => setList(rs.filter(r => r.category !== 'event' && r.category !== 'brief')))
   useEffect(() => {
     load()
     const h = (e: Event) => { const id = (e as CustomEvent).detail; if (id == null || id === bot.id) load() }
@@ -337,6 +338,7 @@ export function RoutinesPanel({ bot }: { bot: Bot }) {
       <div className="section-head"><h4>{t('定时任务')}</h4><button className="btn" onClick={() => setEdit({})}><Icon name="plus" size={16} className="lead" />{t('新建')}</button></div>
       <p className="muted small">{t('到点时，{name} 会在后台做一次，结果发到对话里。也可以直接在对话里说“每天 9 点帮我……”“明天下午 3 点提醒我……”。某件事发生时才做的，放在“事件”里。', { name: bot.name })}</p>
       {err && <div className="error-line">{err}</div>}
+      {bot.is_primary && <BriefBlock bot={bot} />}
       {!list ? <div className="muted">{t('加载中…')}</div> : list.length ? list.map(r => (
         <div key={r.id} className={'routine' + (r.enabled ? '' : ' off')}>
           <div className="routine-head" onClick={() => setOpen(open === r.id ? null : r.id)}>

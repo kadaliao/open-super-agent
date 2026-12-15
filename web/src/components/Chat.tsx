@@ -15,6 +15,7 @@ import { imagePrice, setAsAvatar } from './AvatarTools'
 import { LinkEmbed, Linkify, textEmbeds } from './Embeds'
 import { cardFor, registerCard, taskTone, type CardProps } from '../cards'
 import { McpAppView } from './Applet'
+import './Proactive'   // 到点的提醒卡、每日简报（registerCard 登记 reminder、brief）
 import { HeadStatus, names, role } from './BotStatus'
 import type { AppView } from '../mcpapp'
 

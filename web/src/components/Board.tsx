@@ -13,6 +13,7 @@ import { ask } from './Dialog'
 import { NewNeed } from './BoardNeed'
 import PageHead from './PageHead'
 import { Projects } from './BoardProjects'
+import { DueFilter, DueTag } from './Proactive'
 import '../board.css'
 
 // 侧栏入口的图标（Lucide 的 square-kanban）
@@ -67,6 +68,7 @@ export default function Board() {
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')   // 停手 300 毫秒后才去搜
   const [archived, setArchived] = useState(false)
+  const [due, setDue] = useState<'today' | 'overdue' | null>(null)   // 今天到期 / 过期的
   const [data, setData] = useState<BoardData | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -80,9 +82,9 @@ export default function Board() {
   useEffect(() => save('osa.board.project', project === null ? '' : String(project)), [project])
   useEffect(() => { const h = setTimeout(() => setQuery(q), 300); return () => clearTimeout(h) }, [q])
   const [from, to] = useMemo(() => span(range, fromDay, toDay), [range, fromDay, toDay])
-  const filter: Filter = { project, q: query, from, to, archived }
+  const filter: Filter = { project, q: query, from, to, archived, due }
   const key = JSON.stringify(filter)
-  const filtered = project !== null || !!query.trim() || range !== 'all'
+  const filtered = project !== null || !!query.trim() || range !== 'all' || !!due
 
   // 重新取：已经“加载更多”过的，一次取回同样多（服务端一页最多 200，多的再按页补）
   const pages = useRef(1)
@@ -154,7 +156,7 @@ export default function Board() {
     act(n, c === 'doing' ? 'start' : 'done')
   }
 
-  const clear = () => { setProject(null); setRange('all'); setFromDay(''); setToDay(''); setQ(''); setQuery('') }
+  const clear = () => { setProject(null); setRange('all'); setFromDay(''); setToDay(''); setQ(''); setQuery(''); setDue(null) }
   const cols = data?.columns
   const total = cols ? Object.values(cols).reduce((s, l) => s + l.length, 0) : 0
   const cancelled = cols?.cancelled || []
@@ -208,6 +210,7 @@ export default function Board() {
           <span className="muted">–</span>
           <input type="date" value={toDay} min={fromDay || undefined} onChange={e => setToDay(e.target.value)} aria-label={t('结束日期')} />
         </span>}
+        {data?.columns && Object.values(data.columns).some(l => l.some(x => x.due !== undefined)) || due ? <DueFilter due={due} setDue={setDue} /> : null}
         <label className="bd-search">
           <Icon name="search" size={14} />
           <input value={q} placeholder={t('搜编号、标题、描述')} onChange={e => setQ(e.target.value)} />
@@ -303,9 +306,10 @@ function NeedCard({ n, bots, drag, dragging, onOpen, onDragStart, onDragEnd }: {
   return (
     <div className={`bd-card ${n.column}` + (dragging ? ' lifted' : '')} role="button" tabIndex={0} draggable={drag}
       onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter') onOpen() }} data-need={n.id}>
-      {(n.key || reason) && <div className="bd-card-top">
+      {(n.key || reason || n.due || n.remind) && <div className="bd-card-top">
         {n.key && <span className="bd-key">{n.key}</span>}
         {reason && <span className="tag warn">{reason}</span>}
+        <DueTag n={n} />
       </div>}
       <div className="bd-title">{n.title}</div>
       {n.column === 'doing' && (p && p.total > 0 || n.latest) && <div className="bd-prog">
