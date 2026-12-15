@@ -1362,5 +1362,11 @@
   "已停止回复。": "Stopped the reply.",
   "现在没有正在写的回复，也没有正在做的任务。": "Nothing is being written and no tasks are running right now.",
   "（已停止）": "(stopped)",
-  "（{name} 的回复被用户停止了，没有说完）": "({name}'s reply was stopped by the user before it finished)"
+  "（{name} 的回复被用户停止了，没有说完）": "({name}'s reply was stopped by the user before it finished)",
+  "没有这条消息": "Message not found",
+  "只能从 Bot 的回复起草": "Drafts can only be made from a bot's reply",
+  "这条回复的 Bot 已经删除了": "The bot that wrote this reply has been deleted",
+  "技能{time}": "Skill {time}",
+  "只能起草技能（skill）或定时任务（routine）": "You can only draft a skill or a routine",
+  "起草没成功：{error}": "Couldn't make the draft: {error}"
 }

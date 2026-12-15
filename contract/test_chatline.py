@@ -1,8 +1,9 @@
-"""对话里天天用的几样：停止回复、引用。
+"""对话里天天用的几样：停止回复、引用、从回复起草技能 / 定时任务。
 
 - 停止：流式输出中途停、连模型服务时停、两次工具调用之间停；写出来的留下、标“已停止”，下一轮 Bot 看得到；
   锁放开、排在后面的消息照常回答；群聊里后面排着的不说了；欠别的 Bot 的回信照样送（写明被停了）。
 - 引用：meta.quote {message_id, name, text}，别的对话的消息不认，模型看得到引用的是谁的哪句话。
+- 起草：从一条 Bot 回复（含它派的任务的过程）起草技能 / 定时任务，用“整理”角色的模型，不保存；长度有限制；不是回复的不认。
 """
 import json
 import threading
@@ -199,3 +200,53 @@ def test_quote_root_in_thread(srv, fake, ws):
     ws.say(th["id"], "几点？", quote={"message_id": root["id"], "text": "周五开会"})
     u = until(lambda: srv.find(th["id"], role="user"), what="讨论串里的消息")[0]
     assert u["meta"]["quote"]["message_id"] == root["id"]
+
+
+def test_draft_skill_and_routine_from_reply(srv, fake, ws):
+    b = srv.make_bot("Drafter")
+    fake.script("router:Drafter", Call("dispatch", {"goal": "整理今天的 AI 新闻，挑 5 条"}), "派了个任务去整理")
+    fake.script("worker", "整理好了：1. …… 2. ……")
+    ws.say(b["chat_id"], "帮我整理今天的 AI 新闻")
+    until(lambda: srv.find(b["chat_id"], kind="result"), what="任务结果")
+    reply = until(lambda: srv.find(b["chat_id"], role="assistant"), what="回复")[0]
+    fake.script("other", json.dumps({"name": "AI 新闻/早报", "description": "整理当天 AI 新闻", "body": "1. 搜新闻\n2. 挑 5 条"}, ensure_ascii=False))
+    d = srv.post(f"/api/messages/{reply['id']}/draft", {"kind": "skill"})
+    assert d["kind"] == "skill" and d["bot_id"] == b["id"]
+    assert d["draft"]["name"] == "AI新闻早报" and d["draft"]["body"].startswith("1. 搜新闻")
+    body = fake.bodies("other")[-1]
+    prompt = "\n".join(str(m["content"]) for m in body["messages"])
+    assert "帮我整理今天的 AI 新闻" in prompt and "整理今天的 AI 新闻，挑 5 条" in prompt and "整理好了" in prompt
+    assert "密钥" in body["messages"][0]["content"]
+    assert not srv.get(f"/api/bots/{b['id']}/skills") or all(s["name"] != "AI新闻早报" for s in srv.get(f"/api/bots/{b['id']}/skills"))
+
+    fake.script("other", "```json\n" + json.dumps({"name": "AI 早报", "prompt": "整理当天 AI 新闻，挑 5 条", "trigger": {"kind": "daily", "times": ["08:30"], "days": [1, 2, 3, 4, 5]}}, ensure_ascii=False) + "\n```")
+    r = srv.post(f"/api/messages/{reply['id']}/draft", {"kind": "routine"})
+    assert r["kind"] == "routine" and r["draft"]["name"] == "AI 早报"
+    assert r["draft"]["trigger"] == {"kind": "daily", "times": ["08:30"], "days": [1, 2, 3, 4, 5]}
+    assert not [x for x in srv.get(f"/api/bots/{b['id']}/routines") if x["name"] == "AI 早报"]
+
+    # 模型乱写的时间：退回每天 9 点；什么都没写出来：用原话兜底
+    fake.script("other", json.dumps({"name": "x", "prompt": "", "trigger": {"kind": "every", "minutes": 1}}))
+    r = srv.post(f"/api/messages/{reply['id']}/draft", {"kind": "routine"})
+    assert r["draft"]["trigger"] == {"kind": "daily", "times": ["09:00"], "days": []}
+    assert r["draft"]["prompt"]
+
+    # 不是 Bot 回复的、没有的、种类不对的
+    user = srv.find(b["chat_id"], role="user")[0]
+    assert srv.http.post(f"/api/messages/{user['id']}/draft", json={"kind": "skill"}).status_code == 400
+    assert srv.http.post("/api/messages/99999999/draft", json={"kind": "skill"}).status_code == 404
+    assert srv.http.post(f"/api/messages/{reply['id']}/draft", json={"kind": "pizza"}).status_code == 400
+
+
+def test_draft_limits_length_and_reports_model_error(srv, fake, ws):
+    b = srv.make_bot("LongDraft")
+    fake.script("router:LongDraft", "长" * 30000)
+    ws.say(b["chat_id"], "写" * 20000)
+    reply = until(lambda: srv.find(b["chat_id"], role="assistant"), what="回复")[0]
+    fake.script("other", json.dumps({"name": "长", "description": "", "body": "步骤"}))
+    srv.post(f"/api/messages/{reply['id']}/draft", {"kind": "skill"})
+    body = fake.bodies("other")[-1]
+    assert sum(len(str(m["content"])) for m in body["messages"]) < 20000
+    fake.fail_now(400)
+    r = srv.http.post(f"/api/messages/{reply['id']}/draft", json={"kind": "skill"})
+    assert r.status_code == 502 and r.json()["detail"]

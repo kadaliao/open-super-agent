@@ -27,4 +27,5 @@ pub fn extra() -> axum::Router {
         .merge(consolidate::routes())
         .merge(board::routes())
         .merge(taskstore::routes())
+        .merge(replydraft::routes())
 }
