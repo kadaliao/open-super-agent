@@ -59,8 +59,9 @@ fn key() -> R<String> {
     vault::get(KEY).filter(|v| !v.is_empty()).or_else(|| std::env::var(KEY).ok().filter(|v| !v.is_empty())).ok_or_else(|| ComputerError(t!("还没填 Instabox 的 API Key")))
 }
 
-static HTTP: LazyLock<reqwest::Client> =
-    LazyLock::new(|| reqwest::Client::builder().connect_timeout(Duration::from_secs(60)).timeout(Duration::from_secs(660)).build().expect("http"));
+static HTTP: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| crate::netproxy::client(|b| b.connect_timeout(Duration::from_secs(60)).timeout(Duration::from_secs(660))))
+});
 
 /// 应用连上时（mcp_hub 调）：先试一下 key 能不能列出机器，不能用就报错（添加时不会加上）。
 /// 记下的机器在这个账号里已经没有了（比如换了 key）就忘掉；没有记下的、账号里有以前给这里建的机器，就接着用那台
@@ -69,7 +70,7 @@ pub async fn start_app() -> Result<(), String> {
     let mut all: Vec<Value> = vec![];
     let mut cursor: Option<String> = None;
     for _ in 0..10 {
-        let mut rb = HTTP.get(format!("{}/v1/machines", api())).header("X-API-Key", &key).timeout(Duration::from_secs(15));
+        let mut rb = HTTP.get().get(format!("{}/v1/machines", api())).header("X-API-Key", &key).timeout(Duration::from_secs(15));
         if let Some(c) = &cursor {
             rb = rb.query(&[("cursor", c)]);
         }
@@ -157,7 +158,7 @@ impl Instabox {
     }
 
     async fn req(&self, method: reqwest::Method, path: &str, body: Option<Value>, idem: bool, timeout: Option<f64>) -> R<Value> {
-        let mut rb = HTTP.request(method, format!("{}{path}", api())).header("X-API-Key", key()?);
+        let mut rb = HTTP.get().request(method, format!("{}{path}", api())).header("X-API-Key", key()?);
         if idem {
             rb = rb.header("Idempotency-Key", uuid4());
         }
@@ -332,6 +333,7 @@ impl Backend for Instabox {
     async fn read_bytes(&self, c: &Computer, path: &str, limit: usize) -> R<Vec<u8>> {
         let mid = self.machine_id().unwrap_or_default();
         let r = HTTP
+            .get()
             .get(format!("{}/v1/machines/{mid}/files/content", api()))
             .query(&[("path", path)])
             .header("X-API-Key", key()?)
@@ -366,7 +368,7 @@ impl Backend for Instabox {
         let url = format!("{}/v1/machines/{mid}/vnc", api().replace("https://", "wss://").replace("http://", "ws://"));
         let mut req = url.into_client_request().map_err(|e| ComputerError(e.to_string()))?;
         req.headers_mut().insert("X-API-Key", key()?.parse().map_err(|_| ComputerError("bad key".into()))?);
-        let (ws, _) = tokio_tungstenite::connect_async(req).await.map_err(|e| ComputerError(e.to_string()))?;
+        let (ws, _) = crate::netproxy::ws_connect(req, None).await.map_err(|e| ComputerError(e.to_string()))?;
         Ok(Vnc::Ws(Box::new(ws)))
     }
 
@@ -415,7 +417,7 @@ impl Instabox {
         let Ok(k) = key() else { return };
         let action = action.to_string();
         tokio::spawn(async move {
-            let _ = HTTP.post(format!("{}/v1/machines/{mid}/desktop", api())).header("X-API-Key", k).json(&json!({"action": action})).send().await;
+            let _ = HTTP.get().post(format!("{}/v1/machines/{mid}/desktop", api())).header("X-API-Key", k).json(&json!({"action": action})).send().await;
         });
     }
 }

@@ -457,6 +457,7 @@ pub fn finish(run_id: i64, status: &str, detail: &str) {
         "update routine_runs set status=?, detail=?, finished=? where id=?",
         params![status, py::head(detail, 300), py::now(), run_id],
     );
+    crate::registry::fire("routine_run", json!({"run_id": run_id, "status": status, "detail": py::head(detail, 300)})); // 对外通知听它
 }
 
 pub fn changed(r: &Value) {

@@ -160,17 +160,21 @@ pub fn topic(tag: &str) -> String {
     py::head(&b64u(&Sha256::digest(tag.as_bytes())), 32)
 }
 
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    let mut b = reqwest::Client::builder().timeout(Duration::from_secs(15));
-    if let Some(f) = std::env::var_os("SSL_CERT_FILE")
-        && let Ok(pem) = std::fs::read(f)
-        && let Ok(certs) = reqwest::Certificate::from_pem_bundle(&pem)
-    {
-        for c in certs {
-            b = b.add_root_certificate(c);
-        }
-    }
-    b.build().expect("push client")
+static HTTP: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| {
+        crate::netproxy::client(|mut b| {
+            b = b.timeout(Duration::from_secs(15));
+            if let Some(f) = std::env::var_os("SSL_CERT_FILE")
+                && let Ok(pem) = std::fs::read(f)
+                && let Ok(certs) = reqwest::Certificate::from_pem_bundle(&pem)
+            {
+                for c in certs {
+                    b = b.add_root_certificate(c);
+                }
+            }
+            b
+        })
+    })
 });
 
 async fn send_one(ep: &str, p256dh: &str, auth: &str, data: &[u8], urgency: &str, tag: &str) -> String {
@@ -179,6 +183,7 @@ async fn send_one(ep: &str, p256dh: &str, auth: &str, data: &[u8], urgency: &str
         Err(e) => return t!("发送失败：{e}", e = e),
     };
     let mut rb = HTTP
+        .get()
         .post(ep)
         .header("Authorization", vapid_header(ep))
         .header("Content-Encoding", "aes128gcm")

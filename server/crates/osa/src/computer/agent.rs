@@ -178,7 +178,7 @@ pub async fn connect_loop(pc: Arc<Computer>, h: Arc<Host>, url: String, token: S
             let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
             req.headers_mut().insert("authorization", format!("Bearer {token}").parse().map_err(|e: axum::http::header::InvalidHeaderValue| e.to_string())?);
             let cfg = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(MAX_MSG)).max_frame_size(Some(MAX_MSG));
-            let (ws, _) = tokio::time::timeout(std::time::Duration::from_secs(20), tokio_tungstenite::connect_async_with_config(req, Some(cfg), false))
+            let (ws, _) = tokio::time::timeout(std::time::Duration::from_secs(20), crate::netproxy::ws_connect(req, Some(cfg)))
                 .await
                 .map_err(|_| "timeout".to_string())?
                 .map_err(|e| e.to_string())?;

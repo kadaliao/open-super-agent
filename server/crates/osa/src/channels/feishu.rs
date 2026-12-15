@@ -299,10 +299,10 @@ pub fn pair_link(r: &Value) -> String {
     format!("{}/client/bot/open?appId={}", applink(d), py::str_of(&r["config"]["app_id"]))
 }
 
-type Ws = futures::stream::SplitSink<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, Message>;
+type Ws = futures::stream::SplitSink<crate::netproxy::WsStream, Message>;
 
 pub struct Feishu {
-    http: reqwest::Client,
+    http: super::Http,
     domain: String,
     app_id: String,
     token: Mutex<(String, f64)>,
@@ -315,7 +315,7 @@ pub struct Feishu {
 impl Feishu {
     pub fn new(r: &Value) -> Feishu {
         Feishu {
-            http: super::http(30),
+            http: super::Http::new(30),
             domain: r["config"]["domain"].as_str().filter(|s| !s.is_empty()).unwrap_or("feishu").to_string(),
             app_id: py::str_of(&r["config"]["app_id"]),
             token: Mutex::new((String::new(), 0.0)),
@@ -331,7 +331,7 @@ impl Feishu {
         if !t.is_empty() && exp >= py::now() + 120.0 {
             return Ok(t);
         }
-        let (t, ttl) = tenant_token(&self.http, &self.domain, &self.app_id, &ch.secret).await?;
+        let (t, ttl) = tenant_token(&self.http.c(), &self.domain, &self.app_id, &ch.secret).await?;
         *self.token.lock() = (t.clone(), py::now() + ttl as f64);
         Ok(t)
     }
@@ -346,7 +346,7 @@ impl Feishu {
     ) -> anyhow::Result<Value> {
         for attempt in 0..2 {
             let tok = self.token(ch).await?;
-            let mut rb = self.http.request(method.clone(), format!("{}{path}", base(&self.domain))).bearer_auth(tok).query(query);
+            let mut rb = self.http.c().request(method.clone(), format!("{}{path}", base(&self.domain))).bearer_auth(tok).query(query);
             if let Some(b) = &body {
                 rb = rb.json(b);
             }
@@ -372,6 +372,7 @@ impl Feishu {
     async fn endpoint(&self, ch: &Chan) -> anyhow::Result<(String, Value)> {
         let r = self
             .http
+            .c()
             .post(format!("{}/callback/ws/endpoint", base(&self.domain)))
             .header("locale", "zh")
             .json(&json!({"AppID": self.app_id, "AppSecret": ch.secret}))
@@ -394,7 +395,7 @@ impl Feishu {
             .ok()
             .and_then(|u| u.query_pairs().find(|(k, _)| k == "service_id").and_then(|(_, v)| v.parse().ok()))
             .unwrap_or(0);
-        let (ws, _) = tokio_tungstenite::connect_async(&url).await?;
+        let (ws, _) = crate::netproxy::ws_connect(url.as_str(), None).await?;
         ch.set_state("connected", None);
         let (sink, mut stream) = ws.split();
         let sink = Arc::new(tokio::sync::Mutex::new(sink));
@@ -599,6 +600,7 @@ impl Platform for Feishu {
         let (mid, key, kind) = (py::str_of(&fref[0]), py::str_of(&fref[1]), py::str_of(&fref[2]));
         let r = self
             .http
+            .c()
             .get(format!("{}/open-apis/im/v1/messages/{mid}/resources/{key}", base(&self.domain)))
             .query(&[("type", kind.as_str())])
             .bearer_auth(self.token(ch).await?)

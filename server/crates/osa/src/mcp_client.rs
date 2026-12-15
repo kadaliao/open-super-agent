@@ -652,12 +652,8 @@ fn http_client(headers: &HashMap<String, String>) -> Result<reqwest::Client, Mcp
             h.insert(k, v);
         }
     }
-    reqwest::Client::builder()
-        .default_headers(h)
-        .connect_timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .build()
-        .map_err(|e| McpError::Transport(e.to_string()))
+    // 远程应用按网络代理的设置走
+    Ok(crate::netproxy::client(|b| b.default_headers(h).connect_timeout(Duration::from_secs(30)).redirect(reqwest::redirect::Policy::limited(10))))
 }
 
 /// 工具结果 → 给模型的文字

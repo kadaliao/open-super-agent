@@ -34,4 +34,6 @@ pub fn extra() -> axum::Router {
         .merge(secrets::routes())
         .merge(mcp_extras::routes())
         .merge(replydraft::routes())
+        .merge(netproxy::routes())
+        .merge(outhooks::routes())
 }

@@ -54,8 +54,9 @@ pub async fn blocked(url: &str) -> Option<String> {
     crate::tools::blocked(url).await
 }
 
-static CLIENT: LazyLock<reqwest::Client> =
-    LazyLock::new(|| reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).user_agent(UA).build().expect("http client"));
+static CLIENT: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| crate::netproxy::guarded(true, |b| b.redirect(reqwest::redirect::Policy::none()).user_agent(UA)))
+});
 
 /// GET 一个公网地址。跳转自己跟，每一跳都检查
 pub async fn get(
@@ -81,7 +82,7 @@ pub async fn get(
         if let Some(why) = blocked(&url).await {
             return Err(FetchErr::Value(why));
         }
-        let mut rb = CLIENT.get(&url).timeout(Duration::from_secs_f64(timeout));
+        let mut rb = CLIENT.get().get(&url).timeout(Duration::from_secs_f64(timeout));
         for (k, v) in headers {
             rb = rb.header(*k, v);
         }

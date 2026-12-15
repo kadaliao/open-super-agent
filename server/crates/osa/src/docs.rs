@@ -71,12 +71,11 @@ pub fn migrate() {
 }
 
 // ---------- 客户端 ----------
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("reqwest")
+// 文档服务在本机时自动直连；连别处的站点按网络代理的设置走
+static HTTP: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| {
+        crate::netproxy::client(|b| b.connect_timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()))
+    })
 });
 
 fn off() -> oad::Error {
@@ -85,7 +84,7 @@ fn off() -> oad::Error {
 
 fn builder() -> oad::Result<oad::ClientBuilder> {
     let c = conf().ok_or_else(off)?;
-    Ok(oad::Client::builder().base_url(&c.url).http_client(HTTP.clone()).locale(if crate::i18n::lang() == "en" { "en" } else { "zh" }))
+    Ok(oad::Client::builder().base_url(&c.url).http_client(HTTP.get()).locale(if crate::i18n::lang() == "en" { "en" } else { "zh" }))
 }
 
 /// 以 OSA 的用户（工作区所有者）的身份
@@ -854,6 +853,7 @@ async fn proxy(req: Request) -> Response {
     let url = format!("{}{pq}", c.url);
     let stream = body.into_data_stream();
     let r = HTTP
+        .get()
         .request(parts.method.clone(), &url)
         .headers(forward_headers(&parts.headers, user))
         .body(reqwest::Body::wrap_stream(stream))

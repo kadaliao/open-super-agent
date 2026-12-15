@@ -549,11 +549,7 @@ pub fn variables(
 
 // ---------- 调接口 ----------
 pub fn client(timeout: f64) -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs_f64(timeout))
-        .redirect(reqwest::redirect::Policy::limited(20))
-        .build()
-        .unwrap_or_default()
+    crate::netproxy::client(|b| b.timeout(Duration::from_secs_f64(timeout)).redirect(reqwest::redirect::Policy::limited(20)))
 }
 
 /// 接口报错 → “HTTP 400：……”

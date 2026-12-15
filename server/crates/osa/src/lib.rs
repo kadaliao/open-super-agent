@@ -47,7 +47,9 @@ pub mod mcpapps;
 pub mod media;
 pub mod memories;
 pub mod memory;
+pub mod netproxy;
 pub mod observe;
+pub mod outhooks;
 pub mod outputs;
 pub mod prices;
 pub mod providers;
@@ -103,6 +105,7 @@ pub fn modules_migrate() {
     consolidate::migrate();
     board::migrate();
     taskstore::migrate();
+    outhooks::migrate();
 }
 
 /// 后台循环（清理、刷新价格……）
@@ -118,4 +121,5 @@ pub fn background() {
     tokio::spawn(reminders::run()); // 卡片到点提醒：起来先补发错过的
     brief::startup();
     tokio::spawn(taskstore::resume()); // 重启前在做的任务接着做
+    outhooks::start();
 }

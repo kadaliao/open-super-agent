@@ -519,7 +519,9 @@ pub async fn python() -> Option<String> {
         return Some(p);
     }
     let uv = crate::runtime::uv().await?; // 桌面 App 里没有 uv 时第一次用到才下载
-    let ok = tokio::process::Command::new(uv)
+    let mut cmd = tokio::process::Command::new(uv);
+    crate::netproxy::apply_cmd(&mut cmd); // 下载 Python 走网络代理
+    let ok = cmd
         .args(["python", "install"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

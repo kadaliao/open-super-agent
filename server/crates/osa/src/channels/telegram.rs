@@ -4,7 +4,7 @@
 //! - 在 @BotFather 里 /newbot 拿到 token 就能连。配对用深链接 t.me/<机器人>?start=<配对码>，点开按“开始”就发过来了。
 //! - 只处理私聊。确认卡片是带内联按钮的消息，按钮数据是 ap:<确认请求 id>:<动作>（不超过 64 字节）。
 //! - 消息按 Telegram 的 HTML 格式发；解析失败（400）就退回纯文本再发一次。
-//! - 服务器连不上 Telegram 时，设置 HTTPS_PROXY 环境变量。
+//! - 服务器连不上 Telegram 时，在 设置 → 网络代理 里设代理（见 netproxy.rs）。
 
 use super::{Card, Chan, Platform, err_name, fmt};
 use crate::i18n::Later;
@@ -85,7 +85,7 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
             });
         }
         Err(TgErr::Http(n)) => {
-            return Err(t!("连不上 Telegram（{error}）。服务器在国内的话，要给 open-super-agent 设置 HTTPS_PROXY", error = n));
+            return Err(t!("连不上 Telegram（{error}）。服务器在国内的话，到 设置 → 网络代理 里设好代理", error = n));
         }
     };
     let user = py::str_of(&me["username"]);
@@ -93,16 +93,16 @@ pub async fn check(fields: &Value) -> Result<Value, String> {
 }
 
 pub struct Telegram {
-    http: reqwest::Client,
+    http: super::Http,
 }
 
 impl Telegram {
     pub fn new() -> Telegram {
-        Telegram { http: super::http(30) }
+        Telegram { http: super::Http::new(30) }
     }
 
     async fn call(&self, ch: &Chan, method: &str, timeout: u64, params: Value) -> Result<Value, TgErr> {
-        call(&self.http, &ch.secret, method, timeout, params).await
+        call(&self.http.c(), &ch.secret, method, timeout, params).await
     }
 
     async fn on_update(&self, ch: &Arc<Chan>, u: &Value) -> anyhow::Result<()> {
@@ -262,6 +262,7 @@ impl Platform for Telegram {
         }
         let r = self
             .http
+            .c()
             .get(format!("{}/file/bot{}/{}", api(), ch.secret, py::str_of(&f["file_path"])))
             .timeout(Duration::from_secs(120))
             .send()

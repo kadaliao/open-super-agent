@@ -148,7 +148,7 @@ pub fn keysym(key: &str) -> R<String> {
 /// 网页上的实时画面：VNC（RFB）字节流的两头
 pub enum Vnc {
     Io { rx: Box<dyn AsyncRead + Unpin + Send>, tx: Box<dyn AsyncWrite + Unpin + Send>, child: Option<tokio::process::Child> },
-    Ws(Box<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>>),
+    Ws(Box<crate::netproxy::WsStream>),
 }
 
 /// 每种电脑自己的部分。带默认实现的方法是“走终端命令”的做法，本机电脑（host）按自己的办法重写

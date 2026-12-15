@@ -126,10 +126,9 @@ async fn download(bin: &Path, progress: &impl Fn(u64, u64)) -> anyhow::Result<()
     let base = if china() { CN_PYPI_FILES } else { "https://files.pythonhosted.org/packages" };
     let url = format!("{base}/{path}");
     // 阿里云的镜像不认没有 User-Agent 的请求（403）
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .user_agent(concat!("osa-server/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::netproxy::client(|b| {
+        b.connect_timeout(std::time::Duration::from_secs(15)).user_agent(concat!("osa-server/", env!("CARGO_PKG_VERSION")))
+    });
     let resp = client.get(&url).send().await?.error_for_status()?;
     let total = resp.content_length().unwrap_or(size);
     let mut bytes: Vec<u8> = Vec::with_capacity(total as usize);

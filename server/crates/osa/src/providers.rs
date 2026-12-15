@@ -238,16 +238,15 @@ fn origin_of(url: &str) -> String {
     reqwest::Url::parse(url).map(|u| format!("{}://{}", u.scheme(), u.host_str().unwrap_or(""))).unwrap_or_default()
 }
 
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(60))
-        .pool_idle_timeout(Duration::from_secs(90))
-        .build()
-        .expect("http client")
+// 按网络代理的设置走（本机、局域网的模型服务始终直连），设置变了下次取时重建
+static HTTP: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| {
+        crate::netproxy::client(|b| b.connect_timeout(Duration::from_secs(60)).pool_idle_timeout(Duration::from_secs(90)))
+    })
 });
 
-pub fn http() -> &'static reqwest::Client {
-    &HTTP
+pub fn http() -> reqwest::Client {
+    HTTP.get()
 }
 
 /// 一个服务的地址和密钥
@@ -287,6 +286,7 @@ impl Client {
         let mut attempt = 0;
         loop {
             let mut rb = HTTP
+                .get()
                 .request(method.clone(), self.url(path))
                 .bearer_auth(&self.key)
                 .header("user-agent", "OpenAI/Python 2.0 (osa)")

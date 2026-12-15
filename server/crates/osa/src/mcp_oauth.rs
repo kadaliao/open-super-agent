@@ -254,8 +254,10 @@ fn asm_urls(auth_server: Option<&str>, server_url: &str) -> Vec<String> {
     vec![format!("{base}/.well-known/oauth-authorization-server"), format!("{base}/.well-known/openid-configuration")]
 }
 
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(30)).build().expect("http")
+static HTTP: LazyLock<crate::netproxy::Shared> = LazyLock::new(|| {
+    crate::netproxy::Shared::new(|| {
+        crate::netproxy::client(|b| b.redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(30)))
+    })
 });
 
 struct Resp {
@@ -264,12 +266,12 @@ struct Resp {
 }
 
 async fn get_meta(url: &str) -> Result<Resp, String> {
-    let r = HTTP.get(url).header("mcp-protocol-version", LATEST_PROTOCOL).send().await.map_err(|e| e.to_string())?;
+    let r = HTTP.get().get(url).header("mcp-protocol-version", LATEST_PROTOCOL).send().await.map_err(|e| e.to_string())?;
     Ok(Resp { status: r.status().as_u16(), body: r.text().await.unwrap_or_default() })
 }
 
 async fn post_form(url: &str, data: &[(String, String)], headers: &[(String, String)]) -> Result<Resp, String> {
-    let mut rb = HTTP.post(url).header("content-type", "application/x-www-form-urlencoded").body(urlencode(data));
+    let mut rb = HTTP.get().post(url).header("content-type", "application/x-www-form-urlencoded").body(urlencode(data));
     for (k, v) in headers {
         rb = rb.header(k.as_str(), v.as_str());
     }
@@ -719,7 +721,7 @@ impl Provider {
             body.insert("redirect_uris".into(), json!(self.redirect_uris));
             body.insert("grant_types".into(), json!(["authorization_code", "refresh_token"]));
             body.insert("application_type".into(), json!("native"));
-            let r = HTTP.post(&reg_url).json(&Value::Object(body)).send().await.map_err(|e| err(e.to_string()))?;
+            let r = HTTP.get().post(&reg_url).json(&Value::Object(body)).send().await.map_err(|e| err(e.to_string()))?;
             let status = r.status().as_u16();
             let text = r.text().await.unwrap_or_default();
             if status != 200 && status != 201 {
