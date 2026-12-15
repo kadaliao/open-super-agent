@@ -997,7 +997,7 @@ export function useMessageTarget(chatId: number | null | undefined, scroller: Re
     const moved = () => { if (el.scrollTop !== top) leave() }
     card.addEventListener('blur', leave)
     el.addEventListener('scroll', moved)
-    return () => { card.classList.remove('msg-hit'); card.removeEventListener('blur', leave); el.removeEventListener('scroll', moved) }
+    return () => { card.removeEventListener('blur', leave); el.removeEventListener('scroll', moved) }
   }, [target, scroller, stick])
 }
 

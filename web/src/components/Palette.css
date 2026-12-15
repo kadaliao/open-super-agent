@@ -31,4 +31,6 @@
   .modal.pal { width: 100vw; max-height: 100%; height: 100%; border-radius: 0; border: 0; }
   .pal-foot { display: none; }
   .pal-bot { max-width: 96px; }
+  /* 窄屏一行放不下：最多两行，搜到的词看得见 */
+  .pal-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
