@@ -199,7 +199,7 @@ export type EventState = {
 export type Routine = {
   id: number; bot_id: number; name: string; prompt: string; skill: string; trigger: Trigger; enabled: boolean
   next_run: number | null; running: boolean; last_run: RoutineRun | null
-  category: 'schedule' | 'event'; event?: EventState; note?: string
+  category: 'schedule' | 'event' | 'brief'; event?: EventState; note?: string
   describe?: string   // 触发方式的一句话（服务端按界面语言写好；事件的来源说明只有服务端知道）
 }
 export type SourceField = {

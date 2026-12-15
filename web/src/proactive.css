@@ -1,0 +1,56 @@
+/* 到期和提醒、每日简报（components/Proactive.tsx）。颜色只用 styles.css 里的变量，明亮、夜间跟着变 */
+
+/* 看板卡片上的到期标记 */
+.tag.pa-due { gap: 4px; color: var(--fg2); background: var(--bg3); font-variant-numeric: tabular-nums; }
+.tag.pa-due.warn { color: var(--warn); background: var(--warn-bg); }
+.tag.pa-due.bad { color: var(--bad); background: var(--bad-bg); }
+
+/* 卡片页里的时间 */
+.bd-meta-item.pa-time input { height: var(--h-sm); padding: 0 6px; font-size: var(--fs-3); max-width: 200px; }
+
+/* 对话里的提醒卡、简报卡 */
+.pa-card { border: 1px solid var(--line); background: var(--card); border-radius: var(--r-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+:root:not([data-theme="light"]) .pa-card { background: var(--bg2); }
+.pa-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-3); }
+.pa-head svg { color: var(--warn); flex: none; }
+.pa-head .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pa-row { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.pa-head + .pa-row, .pa-head + .muted + .pa-row { border-top: 0; padding-top: 0; }
+.pa-row.over .pa-title span { color: var(--fg2); }
+.pa-title { display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 600; color: var(--fg); min-width: 0; }
+.pa-title span { overflow-wrap: anywhere; }
+.pa-title:not(:disabled):hover span { text-decoration: underline; text-underline-offset: 3px; }
+.pa-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.pa-when .tag { margin-left: 0; }
+.pa-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.pa-actions .btn.on { background: var(--bg3); border-color: var(--fg3); }
+.pa-later { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding: 6px; border-radius: var(--r-md); background: var(--bg2); }
+:root:not([data-theme="light"]) .pa-later { background: var(--bg3); }
+
+/* 简报 */
+.pa-head .lucide-sun, .pa-brief .pa-head svg { color: var(--warn); }
+.pa-intro { margin: 0; line-height: 1.6; }
+.pa-sec { display: flex; flex-direction: column; gap: 2px; }
+.pa-sec h5 { margin: 4px 0 2px; font-size: var(--fs-2); font-weight: 600; color: var(--fg2); display: flex; align-items: center; gap: 6px; }
+.pa-sec h5.warn { color: var(--warn); } .pa-sec h5.bad { color: var(--bad); } .pa-sec h5.good { color: var(--good); }
+.pa-n { font-weight: 500; color: var(--fg3); font-variant-numeric: tabular-nums; }
+.pa-item { display: flex; align-items: baseline; gap: 6px; text-align: left; padding: 4px 6px; margin: 0 -6px; border-radius: var(--r-sm); font-size: var(--fs-3); color: var(--fg); min-width: 0; }
+.pa-item:not(.static):hover { background: var(--bg2); }
+:root:not([data-theme="light"]) .pa-item:not(.static):hover { background: var(--bg3); }
+.pa-item.static { cursor: default; }
+.pa-item-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pa-item-w { flex: none; color: var(--fg3); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.pa-more { padding-left: 0; }
+
+/* 主 Bot 右栏“定时”里的每日简报 */
+.pa-brief-set { margin-bottom: 4px; }
+.pa-brief-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pa-brief-top > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pa-brief-top .switch { flex: none; margin-top: 2px; }
+.pa-brief-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.pa-brief-row .day-row { margin: 4px 0; flex-wrap: wrap; }
+.pa-brief-time { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-3); }
+.pa-brief-time input { height: var(--h-sm); padding: 0 6px; font-size: var(--fs-3); }
+.pa-brief-set .check { margin: 2px 0; }
+.pa-brief-set.off { opacity: 1; }
+.pa-brief-set.off .pa-brief-top b { color: var(--fg2); }

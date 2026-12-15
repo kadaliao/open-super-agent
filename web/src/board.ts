@@ -23,6 +23,8 @@ export type Need = {
   tasks: NeedTask[]; progress: { done: number; total: number } | null; latest: string
   created: number; updated: number; archived: boolean | number
   origin: { chat_id: number; message_id: number } | null
+  // 到期、提醒时间（秒），没有是 null；overdue：过了到期时间还没做完（旧版服务没有这几项）
+  due?: number | null; remind?: number | null; overdue?: boolean
 }
 // 卡片页：另带交付的结果和在等你回答的问题（格式和待确认列表里的一样）
 export type NeedDetail = Need & { results: { task_id: number; text: string }[]; questions: Approval[] }
@@ -30,8 +32,8 @@ export type Project = { id: number; key: string; name: string; brief: string; di
 // counts：每一列的总数，不受分页影响（旧版服务没有）
 export type Board = { columns: Record<Column, Need[]>; projects: Project[]; more: boolean; counts?: Record<Column, number> }
 
-// 看板顶上的筛选。project：项目 id，'none' 是不属于项目的，null 是全部；from / to：创建时间（秒）
-export type Filter = { project: number | 'none' | null; q: string; from: number | null; to: number | null; archived: boolean }
+// 看板顶上的筛选。project：项目 id，'none' 是不属于项目的，null 是全部；from / to：创建时间（秒）；due：今天到期 / 过期的
+export type Filter = { project: number | 'none' | null; q: string; from: number | null; to: number | null; archived: boolean; due?: 'today' | 'overdue' | null }
 
 export const LIMIT = 200
 
@@ -41,6 +43,7 @@ export function boardUrl(f: Filter, before?: number) {
   if (f.q.trim()) p.set('q', f.q.trim())
   if (f.from) p.set('from', String(f.from))
   if (f.to) p.set('to', String(f.to))
+  if (f.due) p.set('due', f.due)
   p.set('archived', f.archived ? '1' : '0')
   p.set('limit', String(LIMIT))
   if (before) p.set('before', String(before))
@@ -49,10 +52,13 @@ export function boardUrl(f: Filter, before?: number) {
 
 export const fetchBoard = (f: Filter, before?: number) => api<Board>(boardUrl(f, before))
 export const fetchNeed = (id: number) => api<NeedDetail>(`/api/needs/${id}`)
-export const createNeed = (body: { title: string; body?: string; project_id?: number | null; assignee_bot_id?: number | null; after?: number[]; start: boolean }) =>
+export const createNeed = (body: { title: string; body?: string; project_id?: number | null; assignee_bot_id?: number | null; after?: number[]; start: boolean; due?: number | null; remind?: number | null }) =>
   api<Need>('/api/needs', { method: 'POST', body })
-export const patchNeed = (id: number, body: Partial<Pick<Need, 'title' | 'body' | 'project_id' | 'assignee_bot_id' | 'after'>>) =>
+export const patchNeed = (id: number, body: Partial<Pick<Need, 'title' | 'body' | 'project_id' | 'assignee_bot_id' | 'after' | 'due' | 'remind'>>) =>
   api<Need>(`/api/needs/${id}`, { method: 'PATCH', body })
+// 过会儿再提醒：1 小时后、明天 9 点、下周一 9 点
+export type Snooze = '1h' | 'tomorrow' | 'week'
+export const snoozeNeed = (id: number, f: Snooze) => api<Need>(`/api/needs/${id}/snooze`, { method: 'POST', body: { for: f } })
 export const needAction = (id: number, act: 'start' | 'done' | 'cancel' | 'archive' | 'restore') =>
   api<Need>(`/api/needs/${id}/${act}`, { method: 'POST', body: {} })
 
