@@ -83,18 +83,18 @@ def test_new_topic_cuts_context(srv, fake, ws):
 def test_cancel_task(srv, fake, ws):
     a = srv.make_bot("Canceller")
     fake.script("router:Canceller", Call("dispatch", {"goal": "慢慢做"}), "派了")
-    fake.script("worker", lambda body: (time.sleep(1.5), "做完了")[1])
+    fake.script("worker", lambda body: (time.sleep(6), "做完了")[1])   # 睡久一点：机器忙时别在取消之前就做完了
     ws.say(a["chat_id"], "做个慢任务")
     task = until(lambda: srv.find(a["chat_id"], kind="dispatch"), what="派发")[0]
     until(lambda: [t for t in srv.get("/api/tasks", params={"bot_id": a["id"]}) if t["status"] == "running"], what="任务在跑")
     r = srv.post(f"/api/tasks/{task['id']}/cancel")
-    assert "#" in r["result"]
+    assert r["result"].startswith("已取消 #"), r
     until(lambda: srv.find(a["chat_id"], kind="cancel"), what="取消记录")
     d = srv.get(f"/api/tasks/{task['id']}")
     assert d["task"]["status"] == "cancelled"
     assert any(s["kind"] == "note" and s["status"] == "cancelled" for s in d["steps"])
     assert srv.post(f"/api/tasks/{task['id']}/cancel")["result"].startswith("任务 #")
-    time.sleep(1.8)
+    time.sleep(6.3)
     assert not srv.find(a["chat_id"], kind="result")   # 取消后不会再出结果
 
 

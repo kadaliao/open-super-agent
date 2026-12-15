@@ -73,8 +73,11 @@ def test_threads_groups_filter_and_delete(srv, fake, ws):
     until(lambda: everything(srv, "牙医")["messages"], what="搜到")
     srv.delete(f"/api/bots/{c['id']}")
     until(lambda: not everything(srv, "牙医")["messages"], what="删 Bot 以后搜不到")
-    with srv.db() as db:
-        assert db.execute("select count(*) from chat_fts_dirty").fetchone()[0] == 0   # 改动都处理掉了
+    # 改动都处理掉了（后台正在建的时候搜索不等它，所以等一下）
+    def drained():
+        with srv.db() as db:
+            return db.execute("select count(*) from chat_fts_dirty").fetchone()[0] == 0
+    until(drained, what="索引跟上")
 
 
 def test_search_memory_only_sees_own_chats(srv, fake, ws):
