@@ -47,8 +47,8 @@ function draw(code: string, dark: boolean): Promise<string> {
 }
 
 const BAD_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'image', 'img', 'audio', 'video', 'link', 'meta', 'animate', 'set'])
-// 样式里的 url(...)（#开头的站内引用除外）和 @import 一律去掉
-const cssClean = (s: string) => s.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
+// 样式里的 url(...)（#开头的站内引用除外）、image-set(...) 和 @import 一律去掉
+const cssClean = (s: string) => s.replace(/@import[^;]*;?/gi, '').replace(/(-webkit-)?image-set\(/gi, 'none(').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
 
 // 画出来的 SVG 再过一遍：只留画图要的东西
 export function clean(svg: string): string {
