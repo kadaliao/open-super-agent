@@ -421,7 +421,7 @@ function FollowupMessage({ m, reply }: { m: Message; reply?: Reply }) {
   const text = m.content.replace(/^\[给任务 #\d+ 的话\]\n?/, '')   // i18n-ignore：存在消息里的标记
   const id: number | undefined = m.meta.task_id
   return (
-    <div className="msg user followup">
+    <div className="msg user followup" data-message-id={m.id} tabIndex={-1}>
       <div className="user-col">
         <div className="user-line">
           {id && <button className="via to-task" title={t('打开这个任务')} onClick={() => showTask(id)}>{t('给任务 #{id}', { id })}</button>}
@@ -746,11 +746,11 @@ export function ApprovalCard({ a, inTask }: { a: Approval; inTask?: boolean }) {
 }
 
 // 交代的话是 Bot 写给 Bot 的，常常是一长段带编号的要求：保留换行，长的先露三行，点开看全
-function HandoffLine({ from, to, text }: { from?: Bot; to?: Bot; text: string }) {
+function HandoffLine({ id, from, to, text }: { id: number; from?: Bot; to?: Bot; text: string }) {
   const long = text.length > 140 || text.split('\n').length > 3
   const [open, setOpen] = useState(false)
   return (
-    <div className="handoff">
+    <div className="handoff" data-message-id={id} tabIndex={-1}>
       {from && <BotAvatar avatar={from.avatar} size={18} />}<b>{from?.name || t('已删除的 Bot')}</b>
       <span className="muted">{t('交给')}</span>
       {to && <BotAvatar avatar={to.avatar} size={18} />}<b>{to?.name || t('已删除的 Bot')}</b>
@@ -902,7 +902,7 @@ registerCard('result', ({ m, bot, group, reply, taskId, byId }) => <ResultMessag
 registerCard('image', ({ m, bot, chat, group, reply }) => <ImageMessage bot={bot} m={m} chat={chat} showName={group} reply={reply} />)
 registerCard('video', ({ m, bot, group, reply }) => <VideoMessage bot={bot} m={m} showName={group} reply={reply} />)
 registerCard('video_job', ({ m, bot, group }) => <VideoJob bot={bot} m={m} showName={group} />)
-registerCard('handoff', ({ m, botOf }) => <HandoffLine from={botOf(m.bot_id)} to={botOf(m.meta.to)} text={m.meta.note || m.content} />)
+registerCard('handoff', ({ m, botOf }) => <HandoffLine id={m.id} from={botOf(m.bot_id)} to={botOf(m.meta.to)} text={m.meta.note || m.content} />)
 registerCard('dm', ({ m, botOf, chat }) => <DmLine m={m} from={botOf(m.bot_id)} to={botOf(m.meta.to)} here={chat.id} />)
 registerCard('dm_reply', ({ m, botOf, chat, reply }) => m.meta.sent
   ? <div className="sys-line"><Icon name="reply" size={14} className="lead" />{t('已把回信发给 {name}', { name: botOf(m.meta.to)?.name || t('已删除的 Bot') })}

@@ -67,6 +67,8 @@ The README lists the highlights; this is the full list. For setup see [Configura
 
 ![Nova’s task writing the announcement: in the chat, the card for task #44 and the question it asked; on the right, the task details with the message you added halfway (the “You” step), the step asking you, and the same question card](images/task-talk.webp)
 
+![Searching for “同步冲突” (sync conflicts) with ⌘K: matching messages and library pages, with the words highlighted and the conversation, speaker and date of each](images/search-all.webp)
+
 ![The Memory tab: the last tidy-up changed 1 note, with Undo and Tidy up now; a pinned note, one expiring on 12/03, and an expired one struck through](images/memory-tidy.webp)
 
 ## Requests board
@@ -165,6 +167,9 @@ The README lists the highlights; this is the full list. For setup see [Configura
   - When the chat model can see images, the Bot looks at your image directly instead of starting a task.
   - Files too: send a PDF, Word, Excel, PowerPoint, CSV, web page, code or text file and ask about it, with no task and no computer involved. For long files the Bot sees the beginning and an outline, then turns to the pages it needs.
     It can't read text from scanned PDFs, encrypted files or old `.doc` / `.xls` / `.ppt` files, and says so.
+
+    <img src="images/read-file.webp" width="640" alt="A weekly report PDF sent to a Bot with three questions about it; after 3 seconds it answers each one from the report">
+
   - Bots can also send screenshots, spreadsheets and documents from the computer into the chat.
 - **Drawing**: say "draw a ...", and the Bot first shows a card with the prompt, model and price; once you allow it, the image arrives in seconds. Download it or use it as an avatar.
   It can also draw from images: send a picture and say "make it a watercolor" or "swap the background", or ask it to keep editing the one it just drew.
@@ -185,6 +190,8 @@ The README lists the highlights; this is the full list. For setup see [Configura
   The list is computed by the server and the model only writes the opening lines; on days with nothing to say, nothing is sent.
 - Pause, resume and test them; the last 20 runs are kept. Settings → Automation lists every Bot's routines and events with an on/off switch for each.
 - Create one by saying "every day at 9, ..." or "tell me when this page changes". You can also just ask "what routines do I have", "move the brief to 8:30 on weekdays", "pause the github one" or "delete it", including from a chat app. The main Bot manages every Bot's routines and events ("pause all routines"); other Bots manage only their own.
+
+![The daily brief: two opening sentences, then 2 cards waiting for you, 1 due today and what was finished in the past day; below it, a reminder with Done, Start now and Remind me later](images/daily-brief.webp)
 
 ![One message to Radar set up a routine and two events; its Events tab lists “Logseq 发新版本” (new Logseq release, a feed) and “flomo 定价页变动” (flomo pricing page changed, a page change), both checked every hour](images/events.webp)
 
