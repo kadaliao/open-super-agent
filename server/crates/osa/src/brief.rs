@@ -556,7 +556,7 @@ mod tests {
         assert!(b.is_empty());
         for k in ["waiting", "overdue", "due_today", "done", "failed", "events"] {
             let mut x = Brief::default();
-            let v = vec![it("need", "x")];
+            let v = vec![it(if k == "waiting" { "approval" } else { "need" }, "x")];
             match k {
                 "waiting" => x.waiting = v,
                 "overdue" => x.overdue = v,
@@ -567,6 +567,11 @@ mod tests {
             }
             assert!(!x.is_empty(), "{k}");
         }
+        // 看板上停在“等你处理”的旧卡：单独有它不发，和待确认的一起才算有话说
+        let mut x = Brief { waiting: vec![it("need", "旧卡")], ..Default::default() };
+        assert!(x.is_empty());
+        x.waiting.push(it("approval", "x"));
+        assert!(!x.is_empty());
     }
 
     #[test]
