@@ -6,6 +6,8 @@ import { Icon } from '../icons'
 import { desktop } from '../desktop'
 import { shrinkImage, uploadMedia } from './Media'
 import { isEnter } from '../keys'
+import { findSecret } from '../secretDetect'
+import { PROMPT, PromptDialog, SecretGuard, promptItems } from './SecretCards'
 
 type Pending = Attachment & { key: string; busy: boolean; preview?: string }   // 输入框上面还没发出去的附件
 
@@ -36,6 +38,8 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
   const [pick, setPick] = useState(0)
   const [atts, setAtts] = useState<Pending[]>([])
   const [upErr, setUpErr] = useState('')
+  const [guard, setGuard] = useState<'paste' | 'send' | null>(null)   // 认出了密钥（SecretCards.tsx）
+  const [prompt, setPrompt] = useState('')   // 选中的应用提示词模板：app/name
   const fileInput = useRef<HTMLInputElement>(null)
   useEffect(() => { if (bot && !skills) loadSkills(bot.id) }, [bot?.id, skills])
   // 光标前面是 @xxx 时弹出成员（群聊）和应用；私聊开头是 /xxx 时弹出技能列表
@@ -55,8 +59,10 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
     : slash
       ? (skills || []).filter(k => k.name.toLowerCase().startsWith(slash[1].toLowerCase()))
           .map(k => ({ key: k.name, label: '/' + k.name, hint: k.description || k.body.slice(0, 30) }))
+          .concat(promptItems(apps, slash[1]))
       : []
   const choose = (name: string) => {
+    if (name.startsWith(PROMPT)) { setPrompt(name.slice(PROMPT.length)); setText(''); setPick(0); return }
     setText(at ? text.replace(/@([^\s@]*)$/, `@${name} `) : `/${name} `); setPick(0); ref.current?.focus()
   }
 
@@ -135,6 +141,7 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
   }, [])
   // 粘贴截图：剪贴板里的图片都叫 image.png，换成带时间的名字，免得后一张把前一张覆盖掉
   const paste = (e: React.ClipboardEvent) => {
+    if (findSecret(e.clipboardData.getData('text'))) setGuard('paste')
     const list = Array.from(e.clipboardData.files)
     if (!list.length) return
     e.preventDefault()
@@ -171,9 +178,11 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
   }
   useEffect(() => () => rec.current?.abort(), [chatId])
 
-  const submit = () => {
+  const submit = (anyway = false) => {
     const msg = text.trim()
     if ((!msg && !atts.length) || uploading) return
+    if (!anyway && findSecret(msg)) { setGuard('send'); return }
+    setGuard(null)
     rec.current?.abort()
     const out: Attachment[] = atts.map(({ key: _k, busy: _b, preview, ...a }) => { if (preview) URL.revokeObjectURL(preview); return a })
     if (onSend) onSend(msg, out)
@@ -193,6 +202,8 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
             </button>))}
         </div>
       )}
+      {guard && <SecretGuard text={text} mode={guard} onClose={() => setGuard(null)} onReplace={v => { setText(v); setGuard(null); ref.current?.focus() }} onSendAnyway={() => submit(true)} />}
+      {prompt && <PromptDialog which={prompt} onClose={() => setPrompt('')} onFill={v => { setText(v); setPrompt(''); ref.current?.focus() }} />}
       {atts.length > 0 && (
         <div className="composer-atts">
           {atts.map(a => (
@@ -222,7 +233,7 @@ export default function Composer({ chatId, bot, members, busy, onSend, inThread 
           }} />
         {Speech && <button className={'mic' + (listening ? ' on' : '')} onClick={toggleMic} title={listening ? t('停止语音输入') : t('语音输入')}
           aria-label={t('语音输入')}>{listening ? <Icon name="square" size={14} className="solid" /> : <Icon name="mic" size={18} />}</button>}
-        <button className={'send' + (ready ? ' on' : '')} onClick={submit} title={t('发送（Enter）')} aria-label={t('发送')}><Icon name="arrow-up" size={18} /></button>
+        <button className={'send' + (ready ? ' on' : '')} onClick={() => submit()} title={t('发送（Enter）')} aria-label={t('发送')}><Icon name="arrow-up" size={18} /></button>
       </div>
       {listening && <div className="composer-hint listening">{t('正在听…说完点右边的停止按钮，确认文字后再发送')}</div>}
       {(uploading || upErr) && <div className={'composer-hint' + (upErr ? ' bad' : '')}>{upErr || t('正在上传 {name}…（第一次会先开机）', { name: uploading!.name })}</div>}

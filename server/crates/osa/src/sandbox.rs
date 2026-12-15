@@ -19,6 +19,9 @@
 //! - quick_code 只用本机的受限子进程：Router 要快，不等电脑开机。没有沙箱时 Router 就没有这个工具。
 //!
 //! security.exec（exec_mode()）：off 不能执行代码；sandbox 只在沙箱里；host 另外还允许本机终端（computer_shell，每条确认）。
+//!
+//! run_code 的 secrets（保险库密钥的名字，见 secrets.rs）：每次弹卡片确认，值作为环境变量给代码。本机沙箱里直接设子进程的环境变量；
+//! Docker 电脑里和带的文件一起经标准输入送进去，由脚本开头读进环境变量；Instabox 不做。
 
 use crate::registry::{Call, Out};
 use crate::{config, py, security, util};
@@ -222,6 +225,19 @@ pub async fn run(lang: &str, code: &Value, files: &Value, timeout: &Value, net: 
 }
 
 pub async fn execute(lang: &str, code: &Value, files: &Value, timeout: &Value, net: bool, computer: bool) -> RunResult {
+    execute_env(lang, code, files, timeout, net, computer, &[]).await
+}
+
+/// 带环境变量（用户确认过的保险库密钥）跑
+pub async fn execute_env(
+    lang: &str,
+    code: &Value,
+    files: &Value,
+    timeout: &Value,
+    net: bool,
+    computer: bool,
+    env: &[(String, String)],
+) -> RunResult {
     let lang = {
         let l = lang.trim().to_lowercase();
         if l.is_empty() { "python".to_string() } else { l }
@@ -255,9 +271,9 @@ pub async fn execute(lang: &str, code: &Value, files: &Value, timeout: &Value, n
     }
     let _watch = crate::watchdog::long_call(timeout as f64);
     let r = if wh == "computer" {
-        in_computer(&crate::computer::get(0), &lang, code, &inputs, timeout).await
+        in_computer(&crate::computer::get(0), &lang, code, &inputs, timeout, env).await
     } else {
-        on_host(&lang, code, &inputs, timeout, net).await
+        on_host(&lang, code, &inputs, timeout, net, env).await
     };
     let r = match r {
         Ok(r) => r,
@@ -311,7 +327,14 @@ async fn to_mac(mac: &crate::computer::Computer, wh: &str, r: RunResult) -> RunR
 // ---------- 电脑里（Docker / Instabox） ----------
 const MARK: &str = "__OSA_RUN_EXIT__";
 
-async fn in_computer(c: &crate::computer::Computer, lang: &str, code: &str, inputs: &[(String, String)], timeout: i64) -> Result<RunResult, String> {
+async fn in_computer(
+    c: &crate::computer::Computer,
+    lang: &str,
+    code: &str,
+    inputs: &[(String, String)],
+    timeout: i64,
+    env: &[(String, String)],
+) -> Result<RunResult, String> {
     use crate::computer::base::quote;
     let exe = match lang {
         "python" => "python3",
@@ -336,10 +359,23 @@ async fn in_computer(c: &crate::computer::Computer, lang: &str, code: &str, inpu
     let mut files: Vec<(String, Vec<u8>)> = inputs.iter().map(|(n, v)| (n.clone(), v.as_bytes().to_vec())).collect();
     files.retain(|(n, _)| *n != main);
     files.push((main.clone(), code.as_bytes().to_vec()));
-    let tar = crate::util::b64(&crate::util::tar_gz(&files));
+    let mut tar = crate::util::b64(&crate::util::tar_gz(&files));
+    let mut script = script;
+    if !env.is_empty() {
+        // 密钥在带的文件前面经标准输入送进去，脚本开头读进环境变量（不进命令行、不落盘）
+        if !crate::computer::base::secret_ok(c.kind()) {
+            return Ok(res(crate::computer::base::no_secret_here()));
+        }
+        let names: Vec<&str> = env.iter().map(|(n, _)| n.as_str()).collect();
+        script = format!("{}{script}", crate::secrets::reader(&names));
+        tar = format!("{}{tar}", crate::secrets::feed(env));
+    }
     c.start().await.map_err(|e| e.0)?;
     c.touch();
     let r = c.exec(&format!("bash -c {}", quote(&script)), timeout + 30, Some(&tar)).await.map_err(|e| e.0)?;
+    if crate::secrets::missed(r.exit_code, &r.stderr) {
+        return Ok(res(format!("没跑：电脑没收到密钥。{}", r.stderr.trim())));
+    }
     if r.exit_code == 97 {
         return Ok(res(format!("电脑里没有 {exe}，换一种语言写吧")));
     }
@@ -885,7 +921,14 @@ fn outputs(run: &Path, skip: &HashSet<String>) -> Vec<String> {
     out
 }
 
-async fn on_host(lang: &str, code: &str, inputs: &[(String, String)], timeout: i64, net: bool) -> Result<RunResult, String> {
+async fn on_host(
+    lang: &str,
+    code: &str,
+    inputs: &[(String, String)],
+    timeout: i64,
+    net: bool,
+    secrets: &[(String, String)],
+) -> Result<RunResult, String> {
     let kind = host_sandbox();
     let exe = interpreter(lang).await;
     if exe.is_empty() {
@@ -913,7 +956,14 @@ async fn on_host(lang: &str, code: &str, inputs: &[(String, String)], timeout: i
         tokio::task::spawn_blocking(move || reads_of(&l, &e)).await.unwrap_or_default()
     };
     let r = match wrap(&kind, &argv, &ws, &run, &tmp, net, &reads) {
-        Ok(a) => spawn(&a, &run, env_of(&tmp), timeout).await.map_err(|e| e.to_string()),
+        Ok(a) => {
+            let mut env = env_of(&tmp);
+            for (k, v) in secrets {
+                env.retain(|(x, _)| x != k);
+                env.push((k.clone(), v.clone()));
+            }
+            spawn(&a, &run, env, timeout).await.map_err(|e| e.to_string())
+        }
         Err(e) => Err(e),
     };
     if kind == "sandbox-exec" {
@@ -940,8 +990,24 @@ pub fn progress(a: &Value) -> String {
 pub async fn tool_run(c: Call) -> Out {
     let a = &c.args;
     let lang = if py::truthy(&a["lang"]) { py::str_of(&a["lang"]) } else { "python".into() };
-    let (text, _) = run(&lang, &a["code"], &a["files"], &a["timeout"], true, true).await;
-    Out::Text(text)
+    let names = match crate::secrets::names_of(&a["secrets"]) {
+        Ok(n) => n,
+        Err(e) => return Out::Text(format!("没跑：{e}")),
+    };
+    let mut env = vec![];
+    if !names.is_empty() {
+        let Some(task) = c.task.clone() else { return Out::Text("没跑：这里不能带密钥".into()) };
+        if place(false) == "computer" && !crate::computer::base::secret_ok(&computer_backend()) {
+            return Out::Text(crate::computer::base::no_secret_here());
+        }
+        let shown = json!({"语言": lang, "代码": py::head(&crate::builtin::arg_s(a, "code"), 2000)});
+        env = match crate::secrets::approve(&task, "run_code", &names, &shown, None).await {
+            Ok(e) => e,
+            Err(e) => return Out::Text(e),
+        };
+    }
+    let r = execute_env(&lang, &a["code"], &a["files"], &a["timeout"], true, true, &env).await;
+    Out::Text(r.text)
 }
 
 pub async fn tool_quick(c: Call) -> Out {

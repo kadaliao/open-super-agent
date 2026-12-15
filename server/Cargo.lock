@@ -1776,6 +1776,7 @@ version = "0.30.0"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
+ "aho-corasick",
  "anyhow",
  "async-trait",
  "axum",

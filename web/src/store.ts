@@ -363,7 +363,7 @@ type Waits = { status: string; waiting_approval?: number | null; waiting_kind?: 
 export const taskWaiting = (tk?: Waits) => !!tk && tk.status === 'running' && !!(tk.waiting_kind || tk.waiting_approval)
 export function waitLabel(tk?: Waits) {
   if (!taskWaiting(tk)) return ''
-  return tk!.waiting_kind === 'question' ? t('等你回答') : tk!.waiting_kind === 'help' ? t('请你接手') : t('等你确认')
+  return ['question', 'secret', 'elicit'].includes(tk!.waiting_kind || '') ? t('等你回答') : tk!.waiting_kind === 'help' ? t('请你接手') : t('等你确认')
 }
 export function taskLabel(tk: Waits) {
   const status: Record<string, string> = { running: t('进行中'), done: t('已完成'), failed: t('失败'), cancelled: t('已取消'), interrupted: t('已中断') }

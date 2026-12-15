@@ -14,6 +14,7 @@ async fn run() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("OSA_LOG").unwrap_or_else(|_| "info".into()))
         .with_target(false)
+        .with_writer(osa::secrets::LogWriter) // 日志里出现保险库的值时换成 [保险库:名字]
         .init();
     if std::env::args().nth(1).as_deref() == Some("agent") {
         return osa::computer::agent::main().await;

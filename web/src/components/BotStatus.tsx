@@ -26,7 +26,7 @@ export function chatStatus(c: Chat, tasks: Record<number, Task>, approvals: Reco
   // 在做的：没在等你的。等你的那些由 wait / away 说
   const running = Object.values(tasks).filter(x => x.chat_id === c.id && x.status === 'running' && !taskWaiting(x)).sort((a, b) => b.started - a.started)
   return {
-    wait: here ? (here.kind || 'approval') : null,
+    wait: here ? (here.kind === 'secret' || here.kind === 'elicit' ? 'question' : here.kind || 'approval') : null,   // 要密钥、应用提问：都算等你回答
     away,
     doing: running.length ? firstLine(running[0].goal) : '',
     n: running.length,

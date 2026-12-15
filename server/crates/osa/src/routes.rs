@@ -29,4 +29,6 @@ pub fn extra() -> axum::Router {
         .merge(board::routes())
         .merge(brief::routes())
         .merge(taskstore::routes())
+        .merge(secrets::routes())
+        .merge(mcp_extras::routes())
 }

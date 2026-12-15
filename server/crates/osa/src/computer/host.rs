@@ -873,9 +873,9 @@ impl Backend for Host {
         c.browser("press", None, as_human, json!({"keys": ks.join("+")})).await?;
         Ok(())
     }
-    async fn shell(&self, c: &Computer, cmd: &str, timeout: i64) -> R<ExecResult> {
+    async fn shell(&self, c: &Computer, cmd: &str, timeout: i64, stdin: Option<&str>) -> R<ExecResult> {
         c.touch();
-        self.exec(c, cmd, timeout.clamp(1, SHELL_MAX_S), None).await
+        self.exec(c, cmd, timeout.clamp(1, SHELL_MAX_S), stdin).await
     }
     async fn peek(&self, c: &Computer, fmt: &str, view: &str) -> R<Vec<u8>> {
         if self.show_screen(c, view).await {

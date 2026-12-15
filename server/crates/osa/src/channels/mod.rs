@@ -562,6 +562,10 @@ impl Chan {
             atts.push(att);
         }
         let atts = media::clean_attachments(&json!(atts));
+        // 聊天软件里发来的密钥拦不住：认出来就提醒一句去换掉（secrets.rs）
+        if let Some(h) = crate::secrets::detect(&text) {
+            self.say(&t!("⚠️ 这条消息里像是有一个 {kind}。聊天软件里的消息收不回来，建议到对应的网站把它作废、换一个新的。以后要给 Bot 密钥，在网页上它弹出的卡片里填。", kind = t!(h.kind)), None);
+        }
         if !text.is_empty() || !atts.is_empty() {
             server::safe_handle(chat, text, self.kind.clone(), atts).await;
         }
@@ -629,6 +633,7 @@ impl Chan {
             "help" => ["done", "fail"].contains(&act.as_str()),
             "question" => act == "skip" || opt.is_some(),
             "doubt" => ["redo", "made", "stop"].contains(&act.as_str()),
+            "secret" | "elicit" => act == "no",
             _ => ["ok", "no", "always", "task"].contains(&act.as_str()),
         };
         if !fits {
@@ -1112,6 +1117,9 @@ pub fn card_for(ev: &Value, quote: bool) -> Card {
             "buttons": [btn(t!("处理完了"), "done", "primary"), btn(t!("处理不了"), "fail", "")],
             "link": if url.is_empty() { Value::Null } else { json!([t!("去网页接手"), format!("{url}/?chat={}", py::str_of(&ev["chat_id"]))]) }, "done": ""});
     }
+    if ev["kind"] == "secret" || ev["kind"] == "elicit" {
+        return web_only_card(ev, &who, &origin, &url);
+    }
     let tool = ev["tool"].as_str().unwrap_or("").to_string();
     let args = py::head(&args_full, 800);
     let goal = WS.replace_all(ev["goal"].as_str().unwrap_or(""), " ").into_owned();
@@ -1183,6 +1191,41 @@ pub fn card_for(ev: &Value, quote: bool) -> Card {
         }
     }
     json!({"id": ev["id"], "kind": "approval", "title": t!("⚠️ {name} 需要你确认", name = who), "body": body, "buttons": buttons, "link": null, "done": ""})
+}
+
+/// 密钥卡片、应用提问的卡片：聊天软件里不收回答（密钥打在这里就收不回来了），只说明一下、给去网页的链接，能点“不给”
+fn web_only_card(ev: &Value, who: &str, origin: &str, url: &str) -> Card {
+    let link = |label: String| if url.is_empty() { Value::Null } else { json!([label, format!("{url}/?chat={}", py::str_of(&ev["chat_id"]))]) };
+    let place = if url.is_empty() { t!("打开 osa 的网页，在 {name} 的私聊里处理。", name = who) } else { String::new() };
+    if ev["kind"] == "secret" {
+        let s = &ev["secret"];
+        let body = format!(
+            "{}
+{}
+
+{}{}{place}",
+            t!("名字：{name}", name = py::str_of(&s["name"])),
+            t!("用途：{why}", why = py::str_of(&s["why"])),
+            t!("密钥只能在网页上的卡片里填，值直接存进保险库、Bot 看不到。不要发在这里：聊天记录里的密钥收不回来。"),
+            origin
+        );
+        return json!({"id": ev["id"], "kind": "secret", "title": t!("🔒 {name} 要一个密钥", name = who), "body": body,
+            "buttons": [btn(t!("不给"), "no", "danger")], "link": link(t!("去网页填写")), "done": ""});
+    }
+    let e = &ev["elicit"];
+    let app = py::str_of(&e["app"]);
+    let msg = py::head(e["message"].as_str().unwrap_or("").trim(), 600);
+    let body = if e["mode"] == "url" {
+        format!("{msg}
+
+{}{origin}{place}", t!("要打开 {host} 的一个链接，在网页上的卡片里点开。", host = py::str_of(&e["host"])))
+    } else {
+        format!("{msg}
+
+{}{origin}{place}", t!("要在网页上的卡片里回答。"))
+    };
+    json!({"id": ev["id"], "kind": "elicit", "title": t!("❓ 应用 @{app} 在问你（{name} 的任务）", app = app, name = who), "body": body,
+        "buttons": [btn(t!("不回答"), "no", "danger")], "link": link(t!("去网页回答")), "done": ""})
 }
 
 /// 提问卡片上最多放几个选项按钮（Discord 一行最多 5 个按钮，还要留一个给“不回答”），其余写在正文里
@@ -1287,6 +1330,8 @@ pub fn card_kind(item: &Value) -> &'static str {
     match item["kind"].as_str() {
         Some("help") => "help",
         Some("question") => "question",
+        Some("secret") => "secret",
+        Some("elicit") => "elicit",
         _ if item["doubt"].is_object() => "doubt",
         _ => "approval",
     }
@@ -1392,6 +1437,10 @@ fn done_text(kind: &str, status: &str) -> String {
         ("question", "approved") => t!("✓ 已回答"),
         ("question", "rejected") => t!("✕ 没有回答"),
         ("question", "expired") => t!("已过期，没有回答"),
+        ("secret", "approved") => t!("✓ 已在网页上填好"),
+        ("secret", "rejected") => t!("✕ 没有给"),
+        ("elicit", "approved") => t!("✓ 已在网页上回答"),
+        ("elicit", "rejected") => t!("✕ 没有回答"),
         ("doubt", "approved") => t!("✓ 再做一次"),
         ("doubt", "rejected") => t!("✕ 没有再做"),
         ("doubt", "expired") => t!("已过期，没有再做"),

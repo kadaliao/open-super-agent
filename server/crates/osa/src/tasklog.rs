@@ -10,6 +10,7 @@
 //! 开始、结束、标题和状态变化时写数据库；流式输出的文字只在内存里（LIVE）并推给前端，写完才存。
 //! 接口返回时用 LIVE 盖掉数据库里的旧值，任务做到一半才打开也能看到前面的内容。
 //! 流式文字最多每 0.3 秒推一次，带上这段从第几个字开始（at），前端据此去重。
+//! 写进来的文字里出现保险库的值就换成 [保险库:名字]（secrets.rs）：流式的按块换，末尾可能是半个值的那一截先留着（held），下一块来了或者写完再放。
 
 use crate::db::{self, RowExt};
 use crate::task::Task;
@@ -55,6 +56,8 @@ pub struct Step {
     pub t: f64,
     pub chat_id: i64,
     pub bot_id: i64,
+    /// 流式文字里还没放出去的一截（见 secrets::Stream）
+    pub held: crate::secrets::Stream,
 }
 
 pub type StepRef = Arc<Mutex<Step>>;
@@ -100,6 +103,7 @@ impl Log {
 
     pub fn start(&self, kind: &str, title: &str, detail: &str, status: &str) -> StepRef {
         let now = py::now();
+        let (title, detail) = (&crate::secrets::redact(title), &crate::secrets::redact(detail));
         let sid = db::insert(
             "insert into task_steps(task_id, ts, worker, kind, title, body, status, dur, detail, name) values(?,?,?,?,?,?,?,?,?,?)",
             params![self.task_id, now, self.worker, kind, title, "", status, 0, detail, if kind == "tool" { title } else { "" }],
@@ -119,6 +123,7 @@ impl Log {
             t: now,
             chat_id: self.chat_id,
             bot_id: self.bot_id,
+            held: Default::default(),
         };
         let p = public(&s);
         let r = Arc::new(Mutex::new(s));
@@ -152,7 +157,8 @@ impl Log {
     pub fn append(&self, s: &StepRef, text: &str) {
         let ev = {
             let mut s = s.lock();
-            s.body.push_str(text);
+            let text = s.held.push(text);
+            s.body.push_str(&text);
             let now = py::now();
             if now - s.t >= FLUSH_S {
                 let at = s.sent;
@@ -176,7 +182,11 @@ impl Log {
                 return;
             }
             if let Some(b) = body {
-                s.body = b.into();
+                s.body = crate::secrets::redact(b);
+                s.held = Default::default();
+            } else {
+                let rest = s.held.finish();
+                s.body.push_str(&rest);
             }
             if let Some(k) = kind {
                 s.kind = k.into();

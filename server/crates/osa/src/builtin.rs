@@ -129,6 +129,12 @@ pub fn load() {
             Some(|a| t!("读文件：{path}", path = py::head(&arg_s(a, "path"), 60))),
             None,
         );
+        reg(
+            "request_secret",
+            |c| Box::pin(crate::secrets::tool_request(c)),
+            Some(|a| t!("等你填密钥：{name}", name = py::head(&arg_s(a, "name"), 40))),
+            None,
+        );
     });
 }
 

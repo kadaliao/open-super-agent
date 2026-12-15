@@ -822,6 +822,13 @@
        "timeout": {
         "type": "integer",
         "description": "最多跑多少秒，默认 60，最多 600"
+       },
+       "secrets": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "可选：要用的保险库密钥的名字，比如 [\"GITHUB_TOKEN\"]。会作为同名环境变量给这条命令（命令里写 $GITHUB_TOKEN），值你看不到，输出里出现也会被换成 [保险库:名字]。每次都要用户确认。保险库里没有的先用 request_secret 请用户填，不要让用户把密钥发在对话里"
        }
       },
       "required": [
@@ -943,6 +950,43 @@
       },
       "required": [
        "path"
+      ]
+     }
+    }
+   },
+   "where": [
+    "router",
+    "worker"
+   ],
+   "gated": false,
+   "parallel": 0,
+   "describe": "",
+   "group": "",
+   "has_when": false,
+   "owner": "builtin"
+  },
+  {
+   "name": "request_secret",
+   "schema": {
+    "type": "function",
+    "function": {
+     "name": "request_secret",
+     "description": "要用户的密钥、密码、token（API key、访问令牌之类）时用它：在对话里弹一张卡片，用户在密码框里填，值直接存进保险库，你看不到，也不会进聊天记录。不要让用户把密钥打在对话里；用户已经在对话里发了的，提醒他去对应网站换一个新的。存好以后在 computer_shell / run_code 的 secrets 里写名字就能在命令里用。",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "存进保险库用的名字，大写字母、数字和下划线，像环境变量，比如 GITHUB_TOKEN"
+       },
+       "why": {
+        "type": "string",
+        "description": "拿来做什么，一句话，会写在卡片上给用户看"
+       }
+      },
+      "required": [
+       "name",
+       "why"
       ]
      }
     }
@@ -1853,6 +1897,13 @@
       "timeout": {
        "type": "integer",
        "description": "最多等多少秒（单位是秒，不是毫秒），默认 120，最多 600。命令可能卡住（比如 ssh、等输入）时写小一点"
+      },
+      "secrets": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "可选：要用的保险库密钥的名字，比如 [\"GITHUB_TOKEN\"]。会作为同名环境变量给这条命令（命令里写 $GITHUB_TOKEN），值你看不到，输出里出现也会被换成 [保险库:名字]。每次都要用户确认。保险库里没有的先用 request_secret 请用户填，不要让用户把密钥发在对话里"
       }
      },
      "required": [

@@ -1,6 +1,7 @@
 //! 保险库：加密保存密钥（Fernet）。
 //!
-//! 明文只在两个地方出现：用户在界面上录入的那一刻，以及启动应用时注入进程环境变量。
+//! 明文只在两个地方出现：用户在界面上录入的那一刻，以及启动应用时注入进程环境变量（或者用户确认过的那一条命令的环境变量，见 secrets.rs）。
+//! 改了就通知 secrets.rs 重建脱敏用的值表。
 //! 接口和模型只能看到名字。主密钥优先取环境变量 OSA_VAULT_KEY，没有就在数据目录生成一个（权限 600）。
 
 use crate::db::{self, RowExt};
@@ -12,6 +13,7 @@ use std::sync::{LazyLock, OnceLock};
 
 pub fn migrate() {
     db::batch("create table if not exists vault(name text primary key, ciphertext blob, created real)");
+    crate::secrets::changed(); // 脱敏用的值表：日志一开始就要用
 }
 
 static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$").unwrap());
@@ -53,6 +55,7 @@ pub fn put(name: &str, value: &str) -> Result<(), String> {
     }
     let token = key().encrypt(value.as_bytes());
     db::exec("insert or replace into vault values(?,?,?)", params![name, token.into_bytes(), py::now()]);
+    crate::secrets::changed();
     Ok(())
 }
 
@@ -64,6 +67,15 @@ pub fn get(name: &str) -> Option<String> {
 
 pub fn delete(name: &str) {
     db::exec("delete from vault where name=?", params![name]);
+    crate::secrets::changed();
+}
+
+/// 所有解得开的 (名字, 值)：脱敏用（secrets.rs），别的地方别用
+pub fn all() -> Vec<(String, String)> {
+    db::rows("select name, ciphertext from vault", [])
+        .into_iter()
+        .filter_map(|r| key().decrypt(&r.s(1)).ok().and_then(|b| String::from_utf8(b).ok()).map(|v| (r.s(0), v)))
+        .collect()
 }
 
 pub fn names() -> Vec<Value> {
