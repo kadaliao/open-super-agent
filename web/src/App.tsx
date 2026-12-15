@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, bootstrap, chatById, closeThread, connect, getState, openApps, openChat, openFromUrl, openLibrary, openChatOrThread, setSettings, useStore } from './store'
 import { desktop } from './desktop'
 import { Icon, Logo } from './icons'
@@ -17,6 +17,7 @@ import { BotPanel, NewBotDialog } from './components/BotEditor'
 import { GroupPanel, NewGroupDialog } from './components/Groups'
 import { ImageViewer } from './components/Media'
 import UpdateBar from './components/UpdateBar'
+import Palette, { usePaletteKey } from './components/Palette'
 import { useDrawer } from './swipe'
 
 export default function App() {
@@ -28,6 +29,8 @@ export default function App() {
   const [newGroup, setNewGroup] = useState(false)
   const [settings, setSettings] = useState<string | false>(false)   // 打开时是哪一页（空字符串：上次看的那页）
   const [onboard, setOnboard] = useState(false)                     // 第一次打开时的引导
+  const [palette, setPalette] = useState(false)                     // ⌘K 搜索面板
+  usePaletteKey(useCallback(() => setPalette(true), []))
   // 右栏开没开记在这台设备上。手机上右栏占满整个屏幕，刷新后不再自己打开（不然一打开就看不到对话）
   const [details, setDetails] = useState(() => !matchMedia('(max-width: 760px)').matches && localStorage.getItem('osa.details') === '1')
   const [side, setSide] = useState(false)   // 手机上的侧栏抽屉
@@ -163,6 +166,7 @@ export default function App() {
       {newGroup && <NewGroupDialog onClose={() => setNewGroup(false)} />}
       {settings !== false && <Settings initial={settings || undefined} onClose={() => setSettings(false)} />}
       {onboard && <Onboarding onClose={() => setOnboard(false)} />}
+      {palette && <Palette onClose={() => setPalette(false)} />}
       <NeedHost />
       <ImageViewer />
       <UpdateBar />

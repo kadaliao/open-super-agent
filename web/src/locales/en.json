@@ -1774,5 +1774,22 @@
   "回到卡片": "Back to card",
   "它在等你接手电脑：处理好后在上面的卡片里点“处理完了”，它才收到这句话": "It's waiting for you to take over the computer. When you're done, click “Done, hand back” on the card above; only then does it get this message",
   "它在等你确认：先在上面的卡片里允许或拒绝，它才收到这句话（在这里说“确认”不算）": "It's waiting for your approval. Allow or reject on the card above first; only then does it get this message (typing “OK” here doesn't count)",
-  "推荐": "Recommended"
+  "推荐": "Recommended",
+  "任务": "Task",
+  "{name} · 讨论串": "{name} · thread",
+  "Bot 和群": "Bots and groups",
+  "打开和它的对话": "Open its chat",
+  "群聊 · {n} 个 Bot": "Group · {n} Bots",
+  "消息": "Messages",
+  "文件": "Files",
+  "搜索": "Search",
+  "搜索消息、文件、页面、需求、Bot、设置…": "Search messages, files, pages, requests, Bots, settings…",
+  "按 Bot 筛": "Filter by Bot",
+  "搜所有对话里说过的话、发过的文件里的字，也能跳到页面、需求卡、Bot 和设置。": "Search everything said in your chats and the text of files sent there, or jump to pages, request cards, Bots and settings.",
+  "没找到“{q}”": "Nothing found for “{q}”",
+  "搜索中…": "Searching…",
+  "还在整理以前的消息（剩 {n} 条），结果可能不全": "Still indexing older messages ({n} left), results may be incomplete",
+  "选择": "Select",
+  "搜索（⌘K）": "Search (⌘K)",
+  "再看 {n} 条消息": "{n} more messages"
 }
