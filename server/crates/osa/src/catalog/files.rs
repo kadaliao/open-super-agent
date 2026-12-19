@@ -24,6 +24,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("flomo", include_str!("../../../../../osa/catalog/apps/flomo.yaml")),
     ("github", include_str!("../../../../../osa/catalog/apps/github.yaml")),
     ("gmail", include_str!("../../../../../osa/catalog/apps/gmail.yaml")),
+    ("health-vietnam", include_str!("../../../../../osa/catalog/apps/health-vietnam.yaml")),
     ("instabox", include_str!("../../../../../osa/catalog/apps/instabox.yaml")),
     ("kuaidi100", include_str!("../../../../../osa/catalog/apps/kuaidi100.yaml")),
     ("linear", include_str!("../../../../../osa/catalog/apps/linear.yaml")),

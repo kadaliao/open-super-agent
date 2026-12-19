@@ -1,0 +1,24 @@
+title: Health Vietnam
+category: life
+order: 50
+by: Health Vietnam 官方
+icon: {glyph: book, color: '#0EA5A4'}
+desc: 查循证医学指南、临床计算与营养参考
+about: Health Vietnam 官方公开的远程 MCP（免配置、无需登录或密钥），提供 15 种语言健康百科目录（8 种在线网页语言 + 7 种入口语种）、医学知识图谱，以及 WHO 亚太标准 BMI/TDEE、CKD-EPI 2021 eGFR、FIB-4、HbA1c、血脂单位换算等只读临床计算工具（仅供参考，非医疗诊断）。
+can:
+- 检索循证疾病与营养指南，返回权威来源链接
+- 按 WHO 亚太及国际标准计算 BMI、TDEE、eGFR、HbA1c 等指标
+- 查询两级医学知识图谱与临床计算方法学
+example: '@health-vietnam 按 WHO 亚太标准算一下身高 170cm、体重 68kg 的 BMI 和体脂参考'
+en:
+  by: Official (Health Vietnam)
+  desc: Search medical guides, knowledge graph, and clinical calculators
+  about: Health Vietnam's public zero-auth remote MCP server (no sign-up or API key required). Provides read-only access to evidence-based health guides across a 15-language directory (8 live web editions + 7 gateway locales), a 2-level medical knowledge graph, and WHO Asia-Pacific / international clinical calculators (BMI/TDEE, CKD-EPI 2021 eGFR, FIB-4, HbA1c, lipid unit conversion). Informational reference only, not medical diagnosis.
+  can:
+  - Search evidence-based health and nutrition guides with canonical citations
+  - Calculate WHO Asia-Pacific BMI/TDEE, eGFR, FIB-4, and HbA1c metrics
+  - Browse the 2-level medical knowledge graph and clinical methodologies
+  example: '@health-vietnam calculate WHO Asia-Pacific BMI for height 170 cm and weight 68 kg'
+connect:
+  type: http
+  url: https://healthvietnam.com/mcp
