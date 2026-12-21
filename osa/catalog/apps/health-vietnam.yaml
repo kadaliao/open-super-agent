@@ -24,3 +24,5 @@ en:
 connect:
   type: http
   url: https://healthvietnam.com/mcp
+  headers:
+    User-Agent: OpenSuperAgent-MCP/1.0
