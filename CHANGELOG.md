@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.31.0] - 2026-12-22
+
 ### 新增
 - 对话里直接读文件：发 PDF、Word、Excel、PPT、CSV、网页、文本（GBK 也行）给 Bot，它直接看内容回答，不用派任务、不用开电脑。
   长文件先给开头和目录，要哪页再翻哪页；扫描件、加密的、打不开的会照实说
@@ -914,7 +916,8 @@
 - 按角色、任务和天统计费用，区分高峰和空闲价格；每日预算
 - MCP 应用接入；写操作前的确认卡片
 
-[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.30.0...HEAD
+[未发布]: https://github.com/kadaliao/open-super-agent/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/kadaliao/open-super-agent/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/kadaliao/open-super-agent/compare/v0.29.5...v0.30.0
 [0.29.5]: https://github.com/kadaliao/open-super-agent/compare/v0.29.4...v0.29.5
 [0.29.4]: https://github.com/kadaliao/open-super-agent/compare/v0.29.3...v0.29.4
